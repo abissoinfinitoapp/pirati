@@ -423,7 +423,7 @@
     "shield-hit":"sound/shield-hit.mp3", "shield":"sound/shield.mp3", "storm-coming":"sound/storm-coming.mp3",
     "storm-hit":"sound/storm-hit.mp3", "storm-warning":"sound/storm-warning.mp3", "trap":"sound/trap.mp3",
     "turn-player":"sound/turn-player.mp3", "vehicle":"sound/vehicle.mp3", "victory":"sound/victory.mp3",
-    "weapon-found":"sound/weapon-found.mp3", "zone-enter":"sound/zone-enter.mp3"
+    "weapon-found":"sound/weapon-found.mp3", "zone-enter":"sound/zone-enter.mp3", "zombie":"sound/zombie.mp3"
   });
   const SFX_VOLUME = .78;
   const sfxBase = new Map();
@@ -5269,7 +5269,7 @@
     arena.zombies.outcomes=[];
     arena.stage="zombies";
     arenaStore();
-    playSfx("storm-warning");
+    playSfx("zombie");
     return true;
   }
   function arenaZombiesInput(n) {

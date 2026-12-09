@@ -8,7 +8,7 @@ const ids = [
   'gift-machine-jackpot','gift-machine-loop','gift-machine-slowdown','gift-machine-start','gift-machine-tick','gift-machine-win',
   'heal','invalid','inventory-equip','ko','loot-found','move','node-select','player-hit','rare-loot','roll-critical','roll-fail',
   'roll-request','roll-success','round-start','shelter-enter','shelter-exit','shield-hit','shield','storm-coming','storm-hit',
-  'storm-warning','trap','turn-player','vehicle','victory','weapon-found','zone-enter'
+  'storm-warning','trap','turn-player','vehicle','victory','weapon-found','zone-enter','zombie'
 ];
 ids.forEach((id) => {
   const file = path.join(root, 'sound', `${id}.mp3`);

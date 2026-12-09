@@ -2,13 +2,13 @@ const assert=require('node:assert/strict'),fs=require('fs'),vm=require('vm');
 const source=fs.readFileSync(__dirname+'/../fortress-game-ui.js','utf8');
 const start=source.indexOf('  const ARENA_KEY =');
 const code=source.slice(start,source.indexOf('  /* =========================================================================\n     AVVIO',start));
-const saved=new Map(), root={hidden:false,innerHTML:'',addEventListener(){}};
+const sfx=[],saved=new Map(), root={hidden:false,innerHTML:'',addEventListener(){}};
 const ctx={localStorage:{getItem:k=>saved.get(k)||null,setItem:(k,v)=>saved.set(k,String(v)),removeItem:k=>saved.delete(k)},
  ARMI:Array.from({length:12},(_,i)=>({id:'w'+i,name:'W'+i,rarity:'C'})),MAX_PLAYERS:10,
  CHARACTERS:Array.from({length:10},(_,i)=>({id:'a'+i,name:'A'+i})),
  setupPlayers:Array.from({length:4},(_,i)=>({id:'p'+i,name:'P'+i,avatarId:'a'+i,present:true})),setupCount:4,
  defaultSetupPlayers:()=>Array.from({length:10},(_,i)=>({id:'p'+i,name:'P'+i,avatarId:'a'+i,present:i<4})),
- weaponsApi:{},imgTag:()=>'',escapeHtml:String,renderSetup(){},playSfx(){},
+ weaponsApi:{},imgTag:()=>'',escapeHtml:String,renderSetup(){},playSfx(id){sfx.push(id)},
  document:{createElement(){return root},body:{appendChild(){}}},$(){return null},Math};
 vm.createContext(ctx);vm.runInContext(code,ctx);
 const run=s=>vm.runInContext(s,ctx);
@@ -22,6 +22,8 @@ assert.equal(run('arenaShouldZombies()'),false,'troppo presto');
 run('arena.exchange=9');
 assert.equal(run('arenaBeginZombies()'),true);
 assert.equal(run('arena.stage'),'zombies');
+assert.deepEqual(sfx,['zombie'],'suono zombie all inizio dell orda');
+assert.ok(fs.existsSync(__dirname+'/../sound/zombie.mp3'));
 run('renderArena()');assert.match(root.innerHTML,/ORDA DI ZOMBIE/);
 assert.match(root.innerHTML,/4–6: salvo/);
 
