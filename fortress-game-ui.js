@@ -5310,6 +5310,7 @@
       d=a===first?second:first;
     }
     arena.exchange++;
+    arena.donateNotice=null;
     let event=null;
     // Le creature possono trovare corazze e potenziamenti indipendentemente dai giocatori.
     const beastEvent=arenaMaybeUpgradeBeast();
@@ -5698,6 +5699,14 @@
           if(p&&spec&&(typeof confirm!=="function"||confirm(`${p.name}: compri ${spec.name} per ${spec.price}€? Resta con te finché resti in vita: se vieni eliminato muore con te.`))) arenaBuyCompanion(p.id,spec.id);
           return;
         }
+        if(op==="donate") {
+          const from=arenaPlayer(root.querySelector("#fa-donate-from")?.value), to=arenaPlayer(root.querySelector("#fa-donate-to")?.value);
+          const amount=Number(root.querySelector("#fa-donate-amount")?.value);
+          if(!arena||!from||!to) return;
+          const sure=typeof confirm!=="function"||!(amount>=1)||from.id===to.id||confirm(`${from.name} dona ${amount}€ a ${to.name}? Non si può tornare indietro.`);
+          if(sure) arenaDonate(from.id,to.id,amount);
+          return;
+        }
         if(op==="pet-attack") { arenaChoosePetAttack(btn.dataset.choice==="pet"); return; }
         if(op==="undo" && (arena.stage==="attack" || arena.stage==="defense")) {
           const arr=arena.stage==="attack"?arena.match.attack:arena.match.defense; arr.pop(); arenaStore(); renderArena(); return; }
@@ -5873,6 +5882,35 @@
         <button class="fa-arena-btn" data-arena="pet-attack" data-choice="self"><strong>⚔️ ATTACCA DA SOLO</strong><small>Il compagno non rischia</small></button>
       </div></section>`;
   }
+  // V71: dono di soldi tra i giocatori del torneo. Tra uno scontro e l'altro, definitivo, nessuno li può restituire.
+  // Chi dona può essere anche eliminato; il portafoglio resta del personaggio, come sempre.
+  function arenaDonate(fromId,toId,amount) {
+    if (!arena || arena.stage!=="ready") return null;
+    const from=arenaPlayer(fromId), to=arenaPlayer(toId), n=Number(amount);
+    const say=(ok,text)=>{ arena.donateNotice={ok,text}; arenaStore(); renderArena(); return arena.donateNotice; };
+    if (!from || !to || from.animal || to.animal || from.id===to.id) return say(false,"Scegli due giocatori diversi.");
+    if (!Number.isInteger(n) || n<1) return say(false,"Scrivi un importo intero da 1€ in su.");
+    if (arenaBalance(from) < n) return say(false,`${from.name} ha solo ${arenaBalance(from)}€.`);
+    if (typeof walletApi==="undefined" || !walletApi?.transfer || !walletApi.transfer(from.avatarId,to.avatarId,n)) return say(false,"Dono non riuscito: nessun soldo è stato spostato.");
+    arena.donated=arena.donated||{};
+    arena.donated[from.id]=(arena.donated[from.id]||0)+n;
+    playSfx("heal");
+    return say(true,`🎁 ${from.name} ha donato ${n}€ a ${to.name}.`);
+  }
+  function arenaDonateHtml(btn) {
+    const people=arena.players.filter(p=>!p.animal&&p.avatarId);
+    if (people.length<2) return "";
+    const options=(selected)=>people.map((p,i)=>`<option value="${arenaEscape(p.id)}" ${i===selected?"selected":""}>${arenaEscape(p.name)} · ${arenaBalance(p)}€${p.hp<=0?" (eliminato)":""}</option>`).join("");
+    const note=arena.donateNotice?`<p class="fa-arena-event" role="status">${arenaEscape(arena.donateNotice.text)}</p>`:"";
+    return `<details class="fa-arena-damage-guide fa-arena-donate" ${arena.donateNotice?"open":""}><summary>🎁 DONA SOLDI A UN AMICO</summary>
+      <p>I soldi passano subito dal portafoglio di chi dona a quello dell'amico. È <strong>definitivo</strong>: nessuno li può far tornare indietro.</p>
+      <div class="fa-arena-donate-form">
+        <label>Da <select id="fa-donate-from" aria-label="Chi dona">${options(0)}</select></label>
+        <label>A <select id="fa-donate-to" aria-label="Chi riceve">${options(1)}</select></label>
+        <label>Quanti € <input id="fa-donate-amount" type="number" min="1" step="1" value="10" inputmode="numeric" aria-label="Importo in euro"></label>
+        ${btn("donate","🎁 DONA")}
+      </div>${note}</details>`;
+  }
   // V66: scelta iniziale quando il difensore ha una creatura catturata.
   function arenaStealChoiceHtml(a,d) {
     const pet=d.pet, photo=arenaPhoto({animal:true,species:pet.species,name:pet.name,icon:pet.icon});
@@ -5990,7 +6028,7 @@
       body=`<div class="fa-arena-splatter"><h2>☠️ SPLATTER HOUSE VINCE!</h2><h3>NESSUN SOPRAVVISSUTO</h3><p>Nessun campione e nessun premio assegnato.</p><p>Vittorie Splatter House: ${Number(localStorage.getItem(ARENA_SPLATTER_WINS_KEY))||0}</p>${btn("restart","NUOVO DEATHMATCH")}</div>`;
     } else if(arena.stage==="animal-winner") {
       body=`<div class="fa-arena-splatter"><h2>🐾 ANIMAL BATTLE VINCE!</h2><p>Nessun giocatore sopravvissuto. Nessun premio assegnato.</p><p>Vittorie Animal Battle: ${Number(localStorage.getItem(ARENA_ANIMAL_WINS_KEY))||0}</p>${btn("restart","NUOVO DEATHMATCH")}</div>`;
-    } else if(arena.stage==="ready") body=`<h2>TORNEO ${arena.tournament} · SCONTRO ${arena.exchange+1}</h2><p>${arenaAlivePlayers().length} giocatori e ${arenaAliveAnimals().length} animali in gara · animali eliminati: ${arenaAnimalDeaths()}.</p>${arenaShopHtml(btn)}${btn("fight","ESTRAI I COMBATTENTI")}`;
+    } else if(arena.stage==="ready") body=`<h2>TORNEO ${arena.tournament} · SCONTRO ${arena.exchange+1}</h2><p>${arenaAlivePlayers().length} giocatori e ${arenaAliveAnimals().length} animali in gara · animali eliminati: ${arenaAnimalDeaths()}.</p>${arenaShopHtml(btn)}${arenaDonateHtml(btn)}${btn("fight","ESTRAI I COMBATTENTI")}`;
     else if(arena.stage==="attack" || arena.stage==="defense") {
       const m=arena.match, a=arenaPlayer(m.a),d=arenaPlayer(m.b), attacking=arena.stage==="attack";
       const p=attacking?a:d, rolls=attacking?m.attack:m.defense, count=arenaSkillDice(p,attacking);
@@ -6034,7 +6072,7 @@
     } else if(arena.stage==="winner") {
       arenaPrepareSkillChoices();
       const champion=arenaPlayer(arena.winner);
-      body=`<h2>🏆 CAMPIONE DEL TORNEO ${arena.tournament}</h2><h3>${arenaEscape(champion?.name||'—')}</h3>${champion?.pet?.bought?`<p role="status">🐾 ${arenaEscape(champion.pet.name)} sopravvive e torna nel prossimo torneo.</p>`:''}${arenaEarnedSummary()}
+      body=`<h2>🏆 CAMPIONE DEL TORNEO ${arena.tournament}</h2><h3>${arenaEscape(champion?.name||'—')}</h3>${champion?.pet?.bought?`<p role="status">🐾 ${arenaEscape(champion.pet.name)} sopravvive e torna nel prossimo torneo.</p>`:''}${arenaEarnedSummary()}${arenaDonatedSummary()}
         ${arena.skillAwarded?`<p>SKILL CONQUISTATA: <strong>${arenaEscape(arenaSkillName(arena.skillAwarded))}</strong>. Si attiverà nel prossimo torneo.</p>${btn("restart","NUOVO DEATHMATCH")}`:
         `<p>Scegli una skill leggendaria per il prossimo Deathmatch:</p><div class="fa-arena-choices">${arena.skillChoices.map(id=>{
           const sk=ARENA_SKILLS.find(x=>x.id===id);
@@ -6050,6 +6088,10 @@
     if (arena?.stage === "gift") arenaGiftRiveInit();
   }
   // Riepilogo dei guadagni del torneo, già accreditati nei portafogli.
+  function arenaDonatedSummary() {
+    const rows=arena.players.filter(p=>(arena.donated?.[p.id]||0)>0);
+    return rows.length?`<p role="status">🎁 <strong>Doni del torneo:</strong> ${rows.map(p=>`${arenaEscape(p.name)} ${arena.donated[p.id]}€`).join(' · ')}</p>`:"";
+  }
   function arenaEarnedSummary() {
     const rows=arena.players.filter(p=>(arena.earned?.[p.id]||0)>0).sort((x,y)=>arena.earned[y.id]-arena.earned[x.id]);
     if(!rows.length)return "";

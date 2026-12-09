@@ -2477,6 +2477,9 @@ body.fa-game-active .fa-header { display:none; }
 .fa-arena-pet-line{display:block;margin-top:5px;font-size:.78rem;color:#cfe8bd;font-weight:700}
 .fa-arena-companions{margin-top:8px}.fa-arena-companions summary{cursor:pointer;font-weight:800;padding:6px 0}
 .fa-arena-companion-owned{margin:8px 0 0}
+.fa-arena-donate-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;align-items:end;margin:8px 0}
+.fa-arena-donate-form label{display:grid;gap:4px;font-weight:700;font-size:.85rem}
+.fa-arena-donate-form select,.fa-arena-donate-form input{width:100%;min-width:0;box-sizing:border-box;min-height:44px;font-size:1rem;padding:6px 8px;border-radius:8px;border:1px solid rgba(150,160,175,.45);background:#10151c;color:inherit}
 .fa-arena-companion-thumb{display:block;width:100%;max-width:110px;aspect-ratio:1;margin:0 auto 6px;border-radius:10px;object-fit:cover}
 .fa-arena-equipment-pet{border-color:rgba(127,174,106,.65);background:rgba(80,120,60,.18)}
 @media(max-width:520px){.fa-arena-pet-buttons{grid-template-columns:1fr}.fa-arena-pet-buttons .fa-arena-btn{min-height:0}}

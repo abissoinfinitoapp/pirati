@@ -82,6 +82,22 @@
     });
   }
 
+  /* V71: dono da un personaggio a un altro. I soldi passano interi e restano nel totale:
+     se mancano soldi, l'importo non è un intero positivo (niente arrotondamenti) o i due personaggi coincidono,
+     lo stato resta invariato. */
+  function transferMoney(state, fromId, toId, amount) {
+    const n = Number(amount);
+    if (!fromId || !toId || fromId === toId || !Number.isInteger(n) || n <= 0) return state;
+    const balance = getBalance(state, fromId);
+    if (balance < n) return state;
+    return Object.assign({}, state, {
+      walletByCharacter: Object.assign({}, state.walletByCharacter, {
+        [fromId]: balance - n,
+        [toId]: getBalance(state, toId) + n
+      })
+    });
+  }
+
   function findSkin(catalog, id) {
     return (catalog || []).find((s) => s.id === id) || null;
   }
@@ -153,7 +169,7 @@
   }
 
   return {
-    PAYOUT, exchangePayout, getBalance, totalBalance, addMoney, spendMoney,
+    PAYOUT, exchangePayout, getBalance, totalBalance, addMoney, spendMoney, transferMoney,
     capturePayout: () => PAYOUT.capture, theftPayout: () => PAYOUT.theft, tournamentWinPayout: () => PAYOUT.tournamentWin,
     defaultState, findSkin, ownsSkin,
     canBuy, buySkin, canEquip, equipSkin, unequipSkin,

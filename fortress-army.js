@@ -138,6 +138,15 @@ window.FORTRESS_WALLET_API = {
     saveState();
     if (typeof renderWardrobe === "function" && $("fa-wardrobe-grid")) renderWardrobe();
     return true;
+  },
+  /* V71: dono tra due personaggi, in un solo salvataggio. true se i soldi sono passati. */
+  transfer(fromId, toId, amount) {
+    const next = skinsCore.transferMoney(state, fromId, toId, amount);
+    if (next === state) return false;
+    state = next;
+    saveState();
+    if (typeof renderWardrobe === "function" && $("fa-wardrobe-grid")) renderWardrobe();
+    return true;
   }
 };
 
