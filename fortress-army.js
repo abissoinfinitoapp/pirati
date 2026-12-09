@@ -162,8 +162,8 @@ window.FORTRESS_LOTTERY_API = {
   getTickets: (characterId) => lotteryCore.getTickets(state, characterId),
   totalTickets: () => lotteryCore.totalTickets(state),
   /* Fine torneo: un biglietto a ogni personaggio. true se è stato assegnato qualcosa. */
-  awardTournament(characterIds) {
-    const next = lotteryCore.awardTournamentTickets(state, characterIds);
+  awardTournament(characterIds, championIds) {
+    const next = lotteryCore.awardTournamentTickets(state, characterIds, championIds);
     if (next === state) return false;
     state = next;
     saveState();
@@ -208,6 +208,11 @@ function lotteryResultHtml() {
     return `<section class="fa-lottery-result is-drawing" role="status" aria-live="polite"><p>🎟️ Estrazione di <strong>${who}</strong>…</p><div class="fa-lottery-spin" id="fa-lottery-spin">?€</div></section>`;
   }
   const p = lotteryDraw.prize;
+  if (p.kind === "companion") {
+    const c = window.FORTRESS_COMPANIONS_API ? window.FORTRESS_COMPANIONS_API.info(p.companionId) : null;
+    const name = c ? c.name : "un compagno";
+    return `<section class="fa-lottery-result is-done is-jackpot" role="status" aria-live="polite"><p>🎉 <strong>${who}</strong> ha vinto un compagno!</p>${c && c.image ? `<img class="fa-lottery-companion" src="${escapeLottery(c.image)}" alt="">` : ""}<div class="fa-lottery-spin is-name">${c ? escapeLottery(c.icon) + " " : ""}${escapeLottery(name)}</div>${c ? `<p>❤️ ${c.maxHp} HP · +${c.attackBonus} attacco</p>` : ""}<p>Lo trova in arena: resta con lui finché non viene eliminato.</p></section>`;
+  }
   return `<section class="fa-lottery-result is-done ${p.amount >= 50 ? "is-jackpot" : ""}" role="status" aria-live="polite"><p>🎉 <strong>${who}</strong> ha vinto</p><div class="fa-lottery-spin">${p.amount}€</div><p>${escapeLottery(p.label)} · già nel portafoglio</p></section>`;
 }
 
@@ -224,11 +229,12 @@ function renderLottery() {
         return `<div class="fa-lottery-row"><img src="${escapeLottery(img || c.image || "")}" alt="" class="fa-lottery-thumb" onerror="this.style.opacity='.2'"><div class="fa-lottery-who"><strong>${lotteryPlayerLabel(c.id)}</strong><span>🎟️ ${tickets} ${tickets === 1 ? "biglietto" : "biglietti"} · 💶 ${skinsCore.getBalance(state, c.id)}€</span></div><button type="button" class="fa-btn fa-btn-primary fa-lottery-play" data-lottery-play="${escapeLottery(c.id)}" ${lotteryBusy ? "disabled" : ""}>🎟️ GIOCA UN BIGLIETTO</button></div>`;
       }).join("")
     : `<p class="fa-lottery-empty">Nessun biglietto per ora. Ogni giocatore che arriva alla fine di un Deathmatch ne guadagna uno.</p>`;
-  const prizes = lotteryCore.PRIZES.map((p) => `<tr><td><strong>${p.amount}€</strong></td><td>${escapeLottery(p.label)}</td><td>${p.weight}%</td></tr>`).join("");
-  const log = (state.lotteryLog || []).slice(0, 8).map((e) => `<li>${escapeLottery(lotteryPlainName(e.characterId))}: <strong>${Number(e.amount) || 0}€</strong></li>`).join("");
+  const prizes = lotteryCore.PRIZES.map((p) => `<tr><td><strong>${p.kind === "companion" ? "🐾" : p.amount + "€"}</strong></td><td>${escapeLottery(p.label)}${p.kind === "companion" ? " <small>(solo se non ne hai già uno)</small>" : ""}</td><td>${p.weight}%</td></tr>`).join("");
+  const logName = (e) => { const c = e.kind === "companion" && window.FORTRESS_COMPANIONS_API ? window.FORTRESS_COMPANIONS_API.info(e.companionId) : null; return e.kind === "companion" ? "🐾 " + (c ? c.name : "compagno") : (Number(e.amount) || 0) + "€"; };
+  const log = (state.lotteryLog || []).slice(0, 8).map((e) => `<li>${escapeLottery(lotteryPlainName(e.characterId))}: <strong>${escapeLottery(logName(e))}</strong></li>`).join("");
   root.innerHTML = `<div class="fa-lottery-panel">
     <header class="fa-arena-header"><strong>🎟️ LOTTERIA</strong><div class="fa-arena-header-actions"><button type="button" class="fa-btn fa-btn-ghost" id="fa-lottery-close">✕ CHIUDI</button></div></header>
-    <p>A fine Deathmatch ogni giocatore che ha partecipato guadagna <strong>1 biglietto</strong>. Si gioca <strong>un biglietto alla volta</strong>, quando si vuole: l'estrazione lo consuma e il premio va subito nel portafoglio del personaggio.</p>
+    <p>A fine Deathmatch ogni giocatore che ha partecipato guadagna <strong>1 biglietto</strong>, il campione <strong>2</strong>. Si gioca <strong>un biglietto alla volta</strong>, quando si vuole: l'estrazione lo consuma e il premio va subito nel portafoglio del personaggio.</p>
     ${lotteryResultHtml()}
     <section class="fa-lottery-list" aria-label="Biglietti dei giocatori">${rows}</section>
     <details class="fa-lottery-info"><summary>🎰 PREMI POSSIBILI</summary><table><thead><tr><th>Premio</th><th></th><th>Probabilità</th></tr></thead><tbody>${prizes}</tbody></table></details>
@@ -253,11 +259,15 @@ function closeLottery() {
    l'animazione serve solo a mostrare l'esito. Finché dura, gli altri biglietti restano fermi. */
 function playLotteryTicket(characterId) {
   if (lotteryBusy || lotteryCore.getTickets(state, characterId) < 1) return;
-  const result = lotteryCore.playTicket(state, characterId, Math.random);
+  /* Il compagno si può vincere solo se non ne hai già uno. */
+  const companions = window.FORTRESS_COMPANIONS_API;
+  const companionIds = companions && !companions.owned(characterId) ? companions.ids() : [];
+  const result = lotteryCore.playTicket(state, characterId, Math.random, undefined, { companionIds });
   if (!result.prize) return;
   lotteryBusy = true;
   state = result.state;
   saveState();
+  if (result.prize.kind === "companion") companions.give(characterId, result.prize.companionId);
   if (typeof renderWardrobe === "function" && $("fa-wardrobe-grid")) renderWardrobe();
   lotteryDraw = { characterId, prize: result.prize, done: false };
   renderLottery();

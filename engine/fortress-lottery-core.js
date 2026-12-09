@@ -10,6 +10,8 @@
    stato (o lo stesso, invariato, se l'azione non è permessa). Il sorteggio
    riceve l'rng dal chiamante, così i test sono deterministici.
 
+   Premi: euro nel portafoglio, oppure (raro) un compagno dell'Arena. I biglietti
+   guadagnati: 1 a testa, 2 al campione.
    Campi aggiunti allo stato dell'app: ticketsByCharacter, lotteryLog.
    Tutti i numeri da ritoccare sono nella tabella PRIZES.
    ========================================================================== */
@@ -27,16 +29,20 @@
      Valore medio circa 4,7€ a biglietto: un biglietto al giorno vale circa metà
      del guadagno giornaliero di un giocatore (stima, da verificare). */
   const PRIZES = Object.freeze([
-    Object.freeze({ amount: 1,   weight: 36,  label: "Un pensierino" }),
-    Object.freeze({ amount: 2,   weight: 30,  label: "Piccola vincita" }),
-    Object.freeze({ amount: 5,   weight: 20,  label: "Bella vincita" }),
+    Object.freeze({ amount: 1,   weight: 35,  label: "Un pensierino" }),
+    Object.freeze({ amount: 2,   weight: 29,  label: "Piccola vincita" }),
+    Object.freeze({ amount: 5,   weight: 19,  label: "Bella vincita" }),
     Object.freeze({ amount: 10,  weight: 9,   label: "Ottima vincita" }),
     Object.freeze({ amount: 25,  weight: 3.5, label: "Super vincita" }),
     Object.freeze({ amount: 50,  weight: 1,   label: "Vincita fantastica" }),
-    Object.freeze({ amount: 100, weight: 0.5, label: "JACKPOT" })
+    Object.freeze({ amount: 100, weight: 0.5, label: "JACKPOT" }),
+    /* Un compagno a sorpresa (nessun €). Esce solo a chi può riceverlo: chi ne ha già uno
+       non lo pesca (vedi options.companionIds), gli altri premi restano con gli stessi pesi relativi. */
+    Object.freeze({ kind: "companion", amount: 0, weight: 3, label: "Un compagno!" })
   ]);
 
   const TICKETS_PER_TOURNAMENT = 1;
+  const TICKETS_FOR_CHAMPION = 1;   /* in più, al campione del torneo */
   const LOG_SIZE = 20;
 
   function getTickets(state, characterId) {
@@ -58,29 +64,38 @@
     });
   }
 
-  /* Fine torneo: un biglietto a ciascun personaggio presente, anche se compare due volte. */
-  function awardTournamentTickets(state, characterIds) {
+  /* Fine torneo: un biglietto a ciascun personaggio presente (anche se compare due volte),
+     più uno extra ai campioni (che devono essere tra i presenti). */
+  function awardTournamentTickets(state, characterIds, championIds) {
     let next = state;
     const seen = new Set();
+    const champions = new Set(championIds || []);
     for (const id of characterIds || []) {
       if (!id || seen.has(id)) continue;
       seen.add(id);
-      next = addTickets(next, id, TICKETS_PER_TOURNAMENT);
+      next = addTickets(next, id, TICKETS_PER_TOURNAMENT + (champions.has(id) ? TICKETS_FOR_CHAMPION : 0));
     }
     return next;
   }
 
-  /* rng() in [0,1): sceglie un premio secondo i pesi */
-  function drawPrize(rng) {
-    const total = PRIZES.reduce((s, p) => s + p.weight, 0);
+  function hasCompanions(options) {
+    return !!(options && Array.isArray(options.companionIds) && options.companionIds.length);
+  }
+
+  /* rng() in [0,1): sceglie un premio secondo i pesi.
+     Il compagno è estraibile solo se options.companionIds non è vuoto. */
+  function drawPrize(rng, options) {
+    const pool = hasCompanions(options) ? PRIZES : PRIZES.filter((p) => p.kind !== "companion");
+    const total = pool.reduce((s, p) => s + p.weight, 0);
     let r = (typeof rng === "function" ? rng() : Math.random()) * total;
-    for (const p of PRIZES) {
+    for (const p of pool) {
       if (r < p.weight) return p;
       r -= p.weight;
     }
-    return PRIZES[PRIZES.length - 1];
+    return pool[pool.length - 1];
   }
 
+  /* Valore medio in € a biglietto (il compagno conta zero). */
   function averagePrize() {
     const total = PRIZES.reduce((s, p) => s + p.weight, 0);
     return PRIZES.reduce((s, p) => s + p.amount * p.weight, 0) / total;
@@ -88,11 +103,23 @@
 
   /* Gioca UN biglietto del personaggio: lo consuma e accredita il premio.
      Senza biglietti lo stato resta invariato e prize è null. */
-  function playTicket(state, characterId, rng, now) {
+  function playTicket(state, characterId, rng, now, options) {
     if (!characterId || getTickets(state, characterId) < 1) return { state, prize: null };
-    const prize = drawPrize(rng);
-    const credited = skinsCore.addMoney(state, characterId, prize.amount);
-    const entry = { characterId, amount: prize.amount, label: prize.label, at: now || new Date().toISOString() };
+    const rand = typeof rng === "function" ? rng : Math.random;
+    let prize = drawPrize(rand, options);
+    const extra = {};
+    let credited = state;
+    if (prize.kind === "companion") {
+      /* il chiamante consegna il compagno: qui si sceglie solo quale */
+      const ids = options.companionIds;
+      const companionId = ids[Math.min(ids.length - 1, Math.floor(rand() * ids.length))];
+      prize = Object.assign({}, prize, { companionId });
+      extra.kind = "companion";
+      extra.companionId = companionId;
+    } else {
+      credited = skinsCore.addMoney(state, characterId, prize.amount);
+    }
+    const entry = Object.assign({ characterId, amount: prize.amount, label: prize.label, at: now || new Date().toISOString() }, extra);
     const next = Object.assign({}, credited, {
       ticketsByCharacter: Object.assign({}, credited.ticketsByCharacter, { [characterId]: getTickets(state, characterId) - 1 }),
       lotteryLog: [entry].concat(Array.isArray(state.lotteryLog) ? state.lotteryLog : []).slice(0, LOG_SIZE)
@@ -100,5 +127,5 @@
     return { state: next, prize };
   }
 
-  return { PRIZES, TICKETS_PER_TOURNAMENT, LOG_SIZE, getTickets, totalTickets, addTickets, awardTournamentTickets, drawPrize, averagePrize, playTicket };
+  return { PRIZES, TICKETS_PER_TOURNAMENT, TICKETS_FOR_CHAMPION, LOG_SIZE, getTickets, totalTickets, addTickets, awardTournamentTickets, drawPrize, averagePrize, playTicket };
 });

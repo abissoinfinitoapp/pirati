@@ -5167,19 +5167,23 @@
   }
   // V72 lotteria: a torneo concluso ogni giocatore che ha partecipato guadagna un biglietto (una volta sola).
   // Un torneo annullato con RESET non ne dà. I biglietti sono del personaggio, come il portafoglio.
-  function arenaAwardTickets() {
+  // Il campione (se c'è) ne guadagna uno in più.
+  function arenaAwardTickets(champion) {
     if (!arena || arena.ticketsAwarded || typeof lotteryApi==="undefined" || !lotteryApi) return;
     arena.ticketsAwarded=true;
-    lotteryApi.awardTournament(arena.players.filter(p=>!p.animal&&p.avatarId).map(p=>p.avatarId));
+    arena.ticketsChampion=champion?.id||null;
+    lotteryApi.awardTournament(arena.players.filter(p=>!p.animal&&p.avatarId).map(p=>p.avatarId),champion?.avatarId?[champion.avatarId]:[]);
   }
   function arenaTicketsNote() {
-    return arena?.ticketsAwarded?`<p role="status">🎟️ Ogni giocatore del torneo ha guadagnato <strong>1 biglietto</strong> della lotteria! Si gioca da <strong>LOTTERIA</strong>, nella schermata iniziale.</p>`:"";
+    if (!arena?.ticketsAwarded) return "";
+    const champ=arena.ticketsChampion?arenaPlayer(arena.ticketsChampion):null;
+    return `<p role="status">🎟️ Ogni giocatore del torneo ha guadagnato <strong>1 biglietto</strong> della lotteria!${champ?` ${arenaEscape(champ.name)}, il campione, ne guadagna <strong>2</strong>.`:""} Si gioca da <strong>LOTTERIA</strong>, nella schermata iniziale.</p>`;
   }
   function arenaWinnerStage(reason="combat") {
     const people=arenaAlivePlayers(), beasts=arenaAliveAnimals();
     if (people.length > 1 || (people.length===1 && beasts.length>0)) return false;
     arenaConsumeStartingSkills();
-    arenaAwardTickets();
+    arenaAwardTickets(people.length===1 && beasts.length===0 ? people[0] : null);
     if (people.length===1 && beasts.length===0) {
       // V68: il campione incassa il premio una sola volta (la fase "winner" non si ripaga).
       if (arena.stage!=="winner") arenaPayBonus(people[0],arenaPayoutOf("tournamentWin"));
@@ -5493,6 +5497,27 @@
     const book=arenaCompanionBook(); book[p.avatarId]=spec.id; arenaWriteCompanionBook(book);
     p.pet=arenaCompanionPet(spec);
     if(arena?.stage==="gift") p.giftCompanion=spec.id;
+  }
+  // V73: la Lotteria (fortress-army.js) regala compagni: legge il catalogo e scrive nello stesso libretto.
+  if (typeof window!=="undefined") window.FORTRESS_COMPANIONS_API = {
+    ids: () => ARENA_COMPANIONS.map(c=>c.id),
+    info: (id) => { const c=ARENA_COMPANIONS.find(x=>x.id===id); return c?{id:c.id,name:c.name,icon:c.icon,maxHp:c.maxHp,attackBonus:c.attackBonus,image:arenaCreatureImage(c.id)}:null; },
+    owned: (avatarId) => !!arenaOwnedCompanion(avatarId),
+    give: (avatarId,id) => {
+      if (!avatarId || !ARENA_COMPANIONS.some(c=>c.id===id) || arenaOwnedCompanion(avatarId)) return false;
+      const book=arenaCompanionBook(); book[avatarId]=id; arenaWriteCompanionBook(book); return true;
+    }
+  };
+  // Un compagno vinto alla Lotteria con un torneo già aperto arriva a chi è ancora in gioco e non ne ha uno.
+  function arenaSyncCompanions() {
+    if (!arena) return;
+    let changed=false;
+    for (const p of arena.players) {
+      if (p.animal || p.hp<=0 || p.pet) continue;
+      const own=arenaOwnedCompanion(p.avatarId);
+      if (own) { p.pet=own; changed=true; }
+    }
+    if (changed) arenaStore();
   }
   function arenaCompanionBlock(p,spec) {
     if (p.pet?.bought) return "Hai già un compagno";
@@ -6212,7 +6237,7 @@
       <details class="fa-arena-damage-guide"><summary>📶 VEDI LA SCALA DI QUESTO SCONTRO</summary>${arenaLadderHtml(r.attack,arenaDiceTotal(d,[],false),d.maxHp||100,arenaLadderRow(r.delta))}</details>
     </details>`;
   }
-  function arenaOpen() { arenaLoad(); renderArena(); }
+  function arenaOpen() { arenaLoad(); arenaSyncCompanions(); renderArena(); }
   function arenaBindSetup() {
     const setup=$("fa-setup-screen");
     setup.addEventListener("click",(ev)=>{if(ev.target.closest("#fa-open-arena")) arenaOpen();});
