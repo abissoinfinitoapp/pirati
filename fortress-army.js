@@ -23,13 +23,14 @@ const SKIN_RARITY_ORDER = (window.FORTRESS_SKINS_CATALOG && window.FORTRESS_SKIN
 const CHARACTERS_FOR_SKINS = window.FORTRESS_CHARACTERS || [];
 const skinsCore = window.FORTRESS_SKINS_CORE;
 const arsenalCore = window.FORTRESS_ARSENAL_CORE;
+const lotteryCore = window.FORTRESS_LOTTERY_CORE;
 
 /* --- stato: Guardaroba (skin possedute/equipaggiata per personaggio) e
    portafoglio in € per personaggio (walletByCharacter), alimentato dai
    guadagni del Deathmatch. Il vecchio campo "money" (fixture di test da 2000)
    non esiste più: viene ignorato nei salvataggi vecchi. --- */
 function defaultAppState() {
-  return Object.assign({}, skinsCore.defaultState(), { arsenalByCharacter: {} });
+  return Object.assign({}, skinsCore.defaultState(), { arsenalByCharacter: {}, ticketsByCharacter: {}, lotteryLog: [] });
 }
 
 let state = defaultAppState();
@@ -43,6 +44,8 @@ function loadState() {
     delete state.money;
     if (!state.walletByCharacter || typeof state.walletByCharacter !== "object" || Array.isArray(state.walletByCharacter)) state.walletByCharacter = {};
     if (!state.arsenalByCharacter || typeof state.arsenalByCharacter !== "object") state.arsenalByCharacter = {};
+    if (!state.ticketsByCharacter || typeof state.ticketsByCharacter !== "object" || Array.isArray(state.ticketsByCharacter)) state.ticketsByCharacter = {};
+    if (!Array.isArray(state.lotteryLog)) state.lotteryLog = [];
   } catch (e) { state = defaultAppState(); /* salvataggio corrotto: si riparte da zero */ }
 }
 
@@ -149,6 +152,141 @@ window.FORTRESS_WALLET_API = {
     return true;
   }
 };
+
+/* =========================================================================
+   LOTTERIA — biglietti per personaggio, guadagnati a fine Deathmatch.
+   Motore puro in engine/fortress-lottery-core.js. Qui: salvataggio, API per
+   l'Arena e la sezione 🎟️ LOTTERIA (si apre dalla schermata iniziale).
+   ========================================================================= */
+window.FORTRESS_LOTTERY_API = {
+  getTickets: (characterId) => lotteryCore.getTickets(state, characterId),
+  totalTickets: () => lotteryCore.totalTickets(state),
+  /* Fine torneo: un biglietto a ogni personaggio. true se è stato assegnato qualcosa. */
+  awardTournament(characterIds) {
+    const next = lotteryCore.awardTournamentTickets(state, characterIds);
+    if (next === state) return false;
+    state = next;
+    saveState();
+    return true;
+  }
+};
+
+const LOTTERY_SPIN_MS = 2600;
+let lotteryBusy = false;       /* un solo biglietto alla volta: finché c'è un'estrazione in corso non se ne gioca un altro */
+let lotteryDraw = null;        /* ultima estrazione mostrata: { characterId, prize, done } */
+let lotterySpinTimer = null;
+
+function lotteryRosterName(characterId) {
+  try {
+    const roster = JSON.parse(localStorage.getItem("fortress-army-arena-roster-v1") || "[]");
+    const hit = Array.isArray(roster) ? roster.find((r) => r && r.avatarId === characterId && r.name && String(r.name).trim()) : null;
+    return hit ? String(hit.name).trim() : "";
+  } catch (e) { return ""; }
+}
+
+function lotteryPlayerLabel(characterId) {
+  const character = CHARACTERS_FOR_SKINS.find((c) => c.id === characterId);
+  const kid = lotteryRosterName(characterId);
+  const name = character ? character.name : characterId;
+  return kid ? `${escapeLottery(kid)} <small>(${escapeLottery(name)})</small>` : escapeLottery(name);
+}
+
+function escapeLottery(text) {
+  return String(text).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+function lotteryPlainName(characterId) {
+  const kid = lotteryRosterName(characterId);
+  const character = CHARACTERS_FOR_SKINS.find((c) => c.id === characterId);
+  return kid || (character ? character.name : characterId);
+}
+
+function lotteryResultHtml() {
+  if (!lotteryDraw) return "";
+  const who = escapeLottery(lotteryPlainName(lotteryDraw.characterId));
+  if (!lotteryDraw.done) {
+    return `<section class="fa-lottery-result is-drawing" role="status" aria-live="polite"><p>🎟️ Estrazione di <strong>${who}</strong>…</p><div class="fa-lottery-spin" id="fa-lottery-spin">?€</div></section>`;
+  }
+  const p = lotteryDraw.prize;
+  return `<section class="fa-lottery-result is-done ${p.amount >= 50 ? "is-jackpot" : ""}" role="status" aria-live="polite"><p>🎉 <strong>${who}</strong> ha vinto</p><div class="fa-lottery-spin">${p.amount}€</div><p>${escapeLottery(p.label)} · già nel portafoglio</p></section>`;
+}
+
+function renderLottery() {
+  const root = $("fa-lottery-overlay");
+  if (!root) return;
+  const holders = CHARACTERS_FOR_SKINS
+    .map((c) => ({ c, tickets: lotteryCore.getTickets(state, c.id) }))
+    .filter((x) => x.tickets > 0)
+    .sort((x, y) => y.tickets - x.tickets);
+  const rows = holders.length
+    ? holders.map(({ c, tickets }) => {
+        const img = window.FORTRESS_SKINS_API ? window.FORTRESS_SKINS_API.getCharacterDisplayImage(c.id) : c.image;
+        return `<div class="fa-lottery-row"><img src="${escapeLottery(img || c.image || "")}" alt="" class="fa-lottery-thumb" onerror="this.style.opacity='.2'"><div class="fa-lottery-who"><strong>${lotteryPlayerLabel(c.id)}</strong><span>🎟️ ${tickets} ${tickets === 1 ? "biglietto" : "biglietti"} · 💶 ${skinsCore.getBalance(state, c.id)}€</span></div><button type="button" class="fa-btn fa-btn-primary fa-lottery-play" data-lottery-play="${escapeLottery(c.id)}" ${lotteryBusy ? "disabled" : ""}>🎟️ GIOCA UN BIGLIETTO</button></div>`;
+      }).join("")
+    : `<p class="fa-lottery-empty">Nessun biglietto per ora. Ogni giocatore che arriva alla fine di un Deathmatch ne guadagna uno.</p>`;
+  const prizes = lotteryCore.PRIZES.map((p) => `<tr><td><strong>${p.amount}€</strong></td><td>${escapeLottery(p.label)}</td><td>${p.weight}%</td></tr>`).join("");
+  const log = (state.lotteryLog || []).slice(0, 8).map((e) => `<li>${escapeLottery(lotteryPlainName(e.characterId))}: <strong>${Number(e.amount) || 0}€</strong></li>`).join("");
+  root.innerHTML = `<div class="fa-lottery-panel">
+    <header class="fa-arena-header"><strong>🎟️ LOTTERIA</strong><div class="fa-arena-header-actions"><button type="button" class="fa-btn fa-btn-ghost" id="fa-lottery-close">✕ CHIUDI</button></div></header>
+    <p>A fine Deathmatch ogni giocatore che ha partecipato guadagna <strong>1 biglietto</strong>. Si gioca <strong>un biglietto alla volta</strong>, quando si vuole: l'estrazione lo consuma e il premio va subito nel portafoglio del personaggio.</p>
+    ${lotteryResultHtml()}
+    <section class="fa-lottery-list" aria-label="Biglietti dei giocatori">${rows}</section>
+    <details class="fa-lottery-info"><summary>🎰 PREMI POSSIBILI</summary><table><thead><tr><th>Premio</th><th></th><th>Probabilità</th></tr></thead><tbody>${prizes}</tbody></table></details>
+    ${log ? `<details class="fa-lottery-info"><summary>📜 ULTIME ESTRAZIONI</summary><ul>${log}</ul></details>` : ""}
+  </div>`;
+}
+
+function openLottery() {
+  const root = $("fa-lottery-overlay");
+  if (!root) return;
+  if (!lotteryBusy) lotteryDraw = null;
+  renderLottery();
+  root.hidden = false;
+}
+
+function closeLottery() {
+  const root = $("fa-lottery-overlay");
+  if (root) root.hidden = true;
+}
+
+/* Gioca UN biglietto: viene consumato e il premio accreditato subito (e salvato);
+   l'animazione serve solo a mostrare l'esito. Finché dura, gli altri biglietti restano fermi. */
+function playLotteryTicket(characterId) {
+  if (lotteryBusy || lotteryCore.getTickets(state, characterId) < 1) return;
+  const result = lotteryCore.playTicket(state, characterId, Math.random);
+  if (!result.prize) return;
+  lotteryBusy = true;
+  state = result.state;
+  saveState();
+  if (typeof renderWardrobe === "function" && $("fa-wardrobe-grid")) renderWardrobe();
+  lotteryDraw = { characterId, prize: result.prize, done: false };
+  renderLottery();
+  const amounts = lotteryCore.PRIZES.map((p) => p.amount);
+  let tick = 0;
+  clearInterval(lotterySpinTimer);
+  lotterySpinTimer = setInterval(() => {
+    const el = $("fa-lottery-spin");
+    if (el) el.textContent = amounts[tick++ % amounts.length] + "€";
+  }, 90);
+  setTimeout(() => {
+    clearInterval(lotterySpinTimer);
+    lotterySpinTimer = null;
+    lotteryDraw.done = true;
+    lotteryBusy = false;
+    renderLottery();
+  }, LOTTERY_SPIN_MS);
+}
+
+document.addEventListener("click", (ev) => {
+  if (ev.target.closest("#fa-open-lottery")) { openLottery(); return; }
+  if (ev.target.closest("#fa-lottery-close")) { closeLottery(); return; }
+  const play = ev.target.closest("[data-lottery-play]");
+  if (play) playLotteryTicket(play.dataset.lotteryPlay);
+});
+
+document.addEventListener("keydown", (ev) => {
+  if (ev.key === "Escape" && $("fa-lottery-overlay") && !$("fa-lottery-overlay").hidden) closeLottery();
+});
 
 /* Notifica UI-only (nessuno stato di gioco coinvolto): permette a
    fortress-game-ui.js di ridisegnare subito il token sulla mappa dopo un

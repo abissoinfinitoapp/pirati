@@ -2334,6 +2334,26 @@ body.fa-game-active .fa-header { display:none; }
 /* V38 — Arena PvP separata dall'Avventura. */
 .fa-arena-entry{display:grid;gap:9px;padding:15px;margin:12px 0;border:1px solid #8b7951;border-radius:12px;background:#1c242d;color:#f3e8cf}
 .fa-arena-entry span,.fa-arena-entry small{font-size:.88rem}
+.fa-lottery-panel{max-width:760px;margin:0 auto;display:grid;gap:12px}
+.fa-lottery-result{text-align:center;padding:16px;border:2px solid #b88a2e;border-radius:14px;background:linear-gradient(160deg,#3a2c12,#24190a)}
+.fa-lottery-result p{margin:4px 0}
+.fa-lottery-spin{font-family:Cinzel,serif;font-weight:900;font-size:3.2rem;line-height:1.1;color:#ffd666;text-shadow:0 2px 10px rgba(255,190,60,.45)}
+.fa-lottery-result.is-drawing .fa-lottery-spin{animation:fa-lottery-pulse .35s ease-in-out infinite alternate}
+.fa-lottery-result.is-jackpot{border-color:#ffe08a;box-shadow:0 0 24px rgba(255,205,90,.55)}
+@keyframes fa-lottery-pulse{from{transform:scale(1)}to{transform:scale(1.07)}}
+@media(prefers-reduced-motion:reduce){.fa-lottery-result.is-drawing .fa-lottery-spin{animation:none}}
+.fa-lottery-list{display:grid;gap:8px}
+.fa-lottery-row{display:grid;grid-template-columns:56px 1fr auto;gap:12px;align-items:center;padding:10px;border:1px solid rgba(150,160,175,.35);border-radius:12px;background:#1c242d}
+.fa-lottery-thumb{width:56px;height:56px;border-radius:10px;object-fit:cover;background:#10151c}
+.fa-lottery-who{display:grid;gap:2px;min-width:0}
+.fa-lottery-who strong{overflow-wrap:anywhere}
+.fa-lottery-who span{font-size:.85rem;opacity:.85}
+.fa-lottery-empty{padding:16px;text-align:center;opacity:.85}
+.fa-lottery-info{padding:10px;border:1px solid rgba(150,160,175,.35);border-radius:10px;background:rgba(120,135,160,.1)}
+.fa-lottery-info summary{cursor:pointer;font-weight:800}
+.fa-lottery-info table{width:100%;border-collapse:collapse;font-size:.88rem;margin-top:6px}
+.fa-lottery-info td,.fa-lottery-info th{padding:4px;text-align:left;border-bottom:1px solid rgba(150,160,175,.25)}
+@media(max-width:520px){.fa-lottery-row{grid-template-columns:48px 1fr}.fa-lottery-thumb{width:48px;height:48px}.fa-lottery-play{grid-column:1/-1}}
 .fa-arena-overlay{position:fixed;inset:0;z-index:99990;background:#101923;overflow:auto;color:#f9f1dc;padding:16px;box-sizing:border-box;font-family:inherit}
 .fa-arena-overlay[hidden]{display:none!important}
 .fa-arena-panel{max-width:750px;margin:auto;padding:16px;background:#202d3a;border-radius:18px;min-height:90vh;box-sizing:border-box;text-align:center}

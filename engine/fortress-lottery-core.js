@@ -1,0 +1,104 @@
+/* =============================================================================
+   MOTORE PURO — Lotteria
+   -----------------------------------------------------------------------------
+   Ogni giocatore che partecipa a un Deathmatch fino alla fine guadagna un
+   biglietto. I biglietti sono del personaggio (come il portafoglio) e si
+   giocano uno alla volta, quando si vuole: l'estrazione consuma il biglietto
+   e accredita subito il premio in € nel portafoglio del personaggio.
+
+   Lo stato non muta mai in place: ogni funzione ritorna un nuovo oggetto
+   stato (o lo stesso, invariato, se l'azione non è permessa). Il sorteggio
+   riceve l'rng dal chiamante, così i test sono deterministici.
+
+   Campi aggiunti allo stato dell'app: ticketsByCharacter, lotteryLog.
+   Tutti i numeri da ritoccare sono nella tabella PRIZES.
+   ========================================================================== */
+(function (root, factory) {
+  const skinsCore = typeof module === "object" && module.exports
+    ? require("./fortress-skins-core.js")
+    : root.FORTRESS_SKINS_CORE;
+  const api = factory(skinsCore);
+  if (typeof module === "object" && module.exports) module.exports = api;
+  if (root) root.FORTRESS_LOTTERY_CORE = api;
+})(typeof window !== "undefined" ? window : (typeof globalThis !== "undefined" ? globalThis : null), function (skinsCore) {
+  "use strict";
+
+  /* Premi in €: weight = probabilità in %, la somma deve fare 100.
+     Valore medio circa 4,7€ a biglietto: un biglietto al giorno vale circa metà
+     del guadagno giornaliero di un giocatore (stima, da verificare). */
+  const PRIZES = Object.freeze([
+    Object.freeze({ amount: 1,   weight: 36,  label: "Un pensierino" }),
+    Object.freeze({ amount: 2,   weight: 30,  label: "Piccola vincita" }),
+    Object.freeze({ amount: 5,   weight: 20,  label: "Bella vincita" }),
+    Object.freeze({ amount: 10,  weight: 9,   label: "Ottima vincita" }),
+    Object.freeze({ amount: 25,  weight: 3.5, label: "Super vincita" }),
+    Object.freeze({ amount: 50,  weight: 1,   label: "Vincita fantastica" }),
+    Object.freeze({ amount: 100, weight: 0.5, label: "JACKPOT" })
+  ]);
+
+  const TICKETS_PER_TOURNAMENT = 1;
+  const LOG_SIZE = 20;
+
+  function getTickets(state, characterId) {
+    const t = state && state.ticketsByCharacter;
+    return Math.max(0, Math.floor(Number(t && t[characterId]) || 0));
+  }
+
+  function totalTickets(state) {
+    const t = (state && state.ticketsByCharacter) || {};
+    return Object.keys(t).reduce((sum, id) => sum + getTickets(state, id), 0);
+  }
+
+  /* amount intero > 0; qualunque altro valore lascia lo stato invariato */
+  function addTickets(state, characterId, amount) {
+    const n = Number(amount);
+    if (!characterId || !Number.isInteger(n) || n <= 0) return state;
+    return Object.assign({}, state, {
+      ticketsByCharacter: Object.assign({}, state.ticketsByCharacter, { [characterId]: getTickets(state, characterId) + n })
+    });
+  }
+
+  /* Fine torneo: un biglietto a ciascun personaggio presente, anche se compare due volte. */
+  function awardTournamentTickets(state, characterIds) {
+    let next = state;
+    const seen = new Set();
+    for (const id of characterIds || []) {
+      if (!id || seen.has(id)) continue;
+      seen.add(id);
+      next = addTickets(next, id, TICKETS_PER_TOURNAMENT);
+    }
+    return next;
+  }
+
+  /* rng() in [0,1): sceglie un premio secondo i pesi */
+  function drawPrize(rng) {
+    const total = PRIZES.reduce((s, p) => s + p.weight, 0);
+    let r = (typeof rng === "function" ? rng() : Math.random()) * total;
+    for (const p of PRIZES) {
+      if (r < p.weight) return p;
+      r -= p.weight;
+    }
+    return PRIZES[PRIZES.length - 1];
+  }
+
+  function averagePrize() {
+    const total = PRIZES.reduce((s, p) => s + p.weight, 0);
+    return PRIZES.reduce((s, p) => s + p.amount * p.weight, 0) / total;
+  }
+
+  /* Gioca UN biglietto del personaggio: lo consuma e accredita il premio.
+     Senza biglietti lo stato resta invariato e prize è null. */
+  function playTicket(state, characterId, rng, now) {
+    if (!characterId || getTickets(state, characterId) < 1) return { state, prize: null };
+    const prize = drawPrize(rng);
+    const credited = skinsCore.addMoney(state, characterId, prize.amount);
+    const entry = { characterId, amount: prize.amount, label: prize.label, at: now || new Date().toISOString() };
+    const next = Object.assign({}, credited, {
+      ticketsByCharacter: Object.assign({}, credited.ticketsByCharacter, { [characterId]: getTickets(state, characterId) - 1 }),
+      lotteryLog: [entry].concat(Array.isArray(state.lotteryLog) ? state.lotteryLog : []).slice(0, LOG_SIZE)
+    });
+    return { state: next, prize };
+  }
+
+  return { PRIZES, TICKETS_PER_TOURNAMENT, LOG_SIZE, getTickets, totalTickets, addTickets, awardTournamentTickets, drawPrize, averagePrize, playTicket };
+});

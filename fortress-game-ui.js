@@ -258,6 +258,7 @@
   /* Portafoglio in € per personaggio (fortress-army.js) e regole del guadagno
      (engine/fortress-skins-core.js): l'Arena li usa solo per accreditare soldi. */
   const walletApi = window.FORTRESS_WALLET_API || null;
+  const lotteryApi = window.FORTRESS_LOTTERY_API || null;
   const skinsCoreApi = window.FORTRESS_SKINS_CORE || null;
   function characterDisplayImage(characterId, fallback) {
     if (skinsApi) return skinsApi.getCharacterDisplayImage(characterId);
@@ -1042,7 +1043,7 @@
     })() : "";
 
     $("fa-setup-body").innerHTML = `
-      <div class="fa-arena-entry"><strong>SCELTA MODALITÀ</strong><span>🏕️ AVVENTURA — modalità classica</span><button type="button" class="fa-btn fa-btn-primary" id="fa-open-arena">⚔️ DEATHMATCH · TUTTI CONTRO TUTTI</button><small>Giocatori contro mostri: prossima versione.</small></div>
+      <div class="fa-arena-entry"><strong>SCELTA MODALITÀ</strong><span>🏕️ AVVENTURA — modalità classica</span><button type="button" class="fa-btn fa-btn-primary" id="fa-open-arena">⚔️ DEATHMATCH · TUTTI CONTRO TUTTI</button><button type="button" class="fa-btn fa-btn-ghost" id="fa-open-lottery">🎟️ LOTTERIA${lotteryApi&&lotteryApi.totalTickets()>0?` · ${lotteryApi.totalTickets()} biglietti`:""}</button><small>Giocatori contro mostri: prossima versione.</small></div>
       ${resume}
       ${countSelect}
       <div class="fa-setup-players">${rows}</div>
@@ -5164,10 +5165,21 @@
     arenaWriteSkillBook(book);
     arena.startSkillsConsumed=true;
   }
+  // V72 lotteria: a torneo concluso ogni giocatore che ha partecipato guadagna un biglietto (una volta sola).
+  // Un torneo annullato con RESET non ne dà. I biglietti sono del personaggio, come il portafoglio.
+  function arenaAwardTickets() {
+    if (!arena || arena.ticketsAwarded || typeof lotteryApi==="undefined" || !lotteryApi) return;
+    arena.ticketsAwarded=true;
+    lotteryApi.awardTournament(arena.players.filter(p=>!p.animal&&p.avatarId).map(p=>p.avatarId));
+  }
+  function arenaTicketsNote() {
+    return arena?.ticketsAwarded?`<p role="status">🎟️ Ogni giocatore del torneo ha guadagnato <strong>1 biglietto</strong> della lotteria! Si gioca da <strong>LOTTERIA</strong>, nella schermata iniziale.</p>`:"";
+  }
   function arenaWinnerStage(reason="combat") {
     const people=arenaAlivePlayers(), beasts=arenaAliveAnimals();
     if (people.length > 1 || (people.length===1 && beasts.length>0)) return false;
     arenaConsumeStartingSkills();
+    arenaAwardTickets();
     if (people.length===1 && beasts.length===0) {
       // V68: il campione incassa il premio una sola volta (la fase "winner" non si ripaga).
       if (arena.stage!=="winner") arenaPayBonus(people[0],arenaPayoutOf("tournamentWin"));
@@ -6033,9 +6045,9 @@
         ${arenaAlive().length===0?'<h3>☠️ NESSUN SOPRAVVISSUTO</h3>':''}
         ${btn("splatter-next",arenaAlive().length<=1?"CONCLUDI TORNEO":"CONTINUA DEATHMATCH")}</div>`;
     } else if(arena.stage==="splatter-winner") {
-      body=`<div class="fa-arena-splatter"><h2>☠️ SPLATTER HOUSE VINCE!</h2><h3>NESSUN SOPRAVVISSUTO</h3><p>Nessun campione e nessun premio assegnato.</p><p>Vittorie Splatter House: ${Number(localStorage.getItem(ARENA_SPLATTER_WINS_KEY))||0}</p>${btn("restart","NUOVO DEATHMATCH")}</div>`;
+      body=`<div class="fa-arena-splatter"><h2>☠️ SPLATTER HOUSE VINCE!</h2><h3>NESSUN SOPRAVVISSUTO</h3><p>Nessun campione e nessun premio assegnato.</p>${arenaTicketsNote()}<p>Vittorie Splatter House: ${Number(localStorage.getItem(ARENA_SPLATTER_WINS_KEY))||0}</p>${btn("restart","NUOVO DEATHMATCH")}</div>`;
     } else if(arena.stage==="animal-winner") {
-      body=`<div class="fa-arena-splatter"><h2>🐾 ANIMAL BATTLE VINCE!</h2><p>Nessun giocatore sopravvissuto. Nessun premio assegnato.</p><p>Vittorie Animal Battle: ${Number(localStorage.getItem(ARENA_ANIMAL_WINS_KEY))||0}</p>${btn("restart","NUOVO DEATHMATCH")}</div>`;
+      body=`<div class="fa-arena-splatter"><h2>🐾 ANIMAL BATTLE VINCE!</h2><p>Nessun giocatore sopravvissuto. Nessun premio assegnato.</p>${arenaTicketsNote()}<p>Vittorie Animal Battle: ${Number(localStorage.getItem(ARENA_ANIMAL_WINS_KEY))||0}</p>${btn("restart","NUOVO DEATHMATCH")}</div>`;
     } else if(arena.stage==="ready") body=`<h2>TORNEO ${arena.tournament} · SCONTRO ${arena.exchange+1}</h2><p>${arenaAlivePlayers().length} giocatori e ${arenaAliveAnimals().length} animali in gara · animali eliminati: ${arenaAnimalDeaths()}.</p>${arenaShopHtml(btn)}${arenaDonateHtml(btn)}${btn("fight","ESTRAI I COMBATTENTI")}`;
     else if(arena.stage==="attack" || arena.stage==="defense") {
       const m=arena.match, a=arenaPlayer(m.a),d=arenaPlayer(m.b), attacking=arena.stage==="attack";
@@ -6080,7 +6092,7 @@
     } else if(arena.stage==="winner") {
       arenaPrepareSkillChoices();
       const champion=arenaPlayer(arena.winner);
-      body=`<h2>🏆 CAMPIONE DEL TORNEO ${arena.tournament}</h2><h3>${arenaEscape(champion?.name||'—')}</h3>${champion?.pet?.bought?`<p role="status">🐾 ${arenaEscape(champion.pet.name)} sopravvive e torna nel prossimo torneo.</p>`:''}${arenaEarnedSummary()}${arenaDonatedSummary()}
+      body=`<h2>🏆 CAMPIONE DEL TORNEO ${arena.tournament}</h2><h3>${arenaEscape(champion?.name||'—')}</h3>${champion?.pet?.bought?`<p role="status">🐾 ${arenaEscape(champion.pet.name)} sopravvive e torna nel prossimo torneo.</p>`:''}${arenaEarnedSummary()}${arenaDonatedSummary()}${arenaTicketsNote()}
         ${arena.skillAwarded?`<p>SKILL CONQUISTATA: <strong>${arenaEscape(arenaSkillName(arena.skillAwarded))}</strong>. Si attiverà nel prossimo torneo.</p>${btn("restart","NUOVO DEATHMATCH")}`:
         `<p>Scegli una skill leggendaria per il prossimo Deathmatch:</p><div class="fa-arena-choices">${arena.skillChoices.map(id=>{
           const sk=ARENA_SKILLS.find(x=>x.id===id);
