@@ -5700,7 +5700,7 @@
           return;
         }
         if(op==="donate") {
-          const from=arenaPlayer(root.querySelector("#fa-donate-from")?.value), to=arenaPlayer(root.querySelector("#fa-donate-to")?.value);
+          const from=arenaPlayer(root.querySelector("#fa-donate-from")?.value), to=arenaDonateTarget(root.querySelector("#fa-donate-to")?.value);
           const amount=Number(root.querySelector("#fa-donate-amount")?.value);
           if(!arena||!from||!to) return;
           const sure=typeof confirm!=="function"||!(amount>=1)||from.id===to.id||confirm(`${from.name} dona ${amount}€ a ${to.name}? Non si può tornare indietro.`);
@@ -5884,9 +5884,15 @@
   }
   // V71: dono di soldi tra i giocatori del torneo. Tra uno scontro e l'altro, definitivo, nessuno li può restituire.
   // Chi dona può essere anche eliminato; il portafoglio resta del personaggio, come sempre.
+  // Chi non gioca oggi (nella lista dei partecipanti ma fuori dal torneo) può comunque ricevere: i soldi sono del personaggio.
+  function arenaDonateAbsent() {
+    arenaLoadRoster();
+    return arenaRoster.filter(r=>!arena.players.some(a=>a.id===r.id)&&r.name.trim()&&r.avatarId&&!arena.players.some(a=>a.avatarId===r.avatarId));
+  }
+  function arenaDonateTarget(id) { return arenaPlayer(id)||arenaDonateAbsent().find(r=>r.id===id)||null; }
   function arenaDonate(fromId,toId,amount) {
     if (!arena || arena.stage!=="ready") return null;
-    const from=arenaPlayer(fromId), to=arenaPlayer(toId), n=Number(amount);
+    const from=arenaPlayer(fromId), to=arenaDonateTarget(toId), n=Number(amount);
     const say=(ok,text)=>{ arena.donateNotice={ok,text}; arenaStore(); renderArena(); return arena.donateNotice; };
     if (!from || !to || from.animal || to.animal || from.id===to.id) return say(false,"Scegli due giocatori diversi.");
     if (!Number.isInteger(n) || n<1) return say(false,"Scrivi un importo intero da 1€ in su.");
@@ -5900,13 +5906,15 @@
   function arenaDonateHtml(btn) {
     const people=arena.players.filter(p=>!p.animal&&p.avatarId);
     if (people.length<2) return "";
-    const options=(selected)=>people.map((p,i)=>`<option value="${arenaEscape(p.id)}" ${i===selected?"selected":""}>${arenaEscape(p.name)} · ${arenaBalance(p)}€${p.hp<=0?" (eliminato)":""}</option>`).join("");
+    const option=(p,selected,tag)=>`<option value="${arenaEscape(p.id)}" ${selected?"selected":""}>${arenaEscape(p.name)} · ${arenaBalance(p)}€${tag}</option>`;
+    const fromOptions=people.map((p,i)=>option(p,i===0,p.hp<=0?" (eliminato)":"")).join("");
+    const toOptions=people.map((p,i)=>option(p,i===1,p.hp<=0?" (eliminato)":"")).join("")+arenaDonateAbsent().map(r=>option(r,false," (non gioca oggi)")).join("");
     const note=arena.donateNotice?`<p class="fa-arena-event" role="status">${arenaEscape(arena.donateNotice.text)}</p>`:"";
     return `<details class="fa-arena-damage-guide fa-arena-donate" ${arena.donateNotice?"open":""}><summary>🎁 DONA SOLDI A UN AMICO</summary>
       <p>I soldi passano subito dal portafoglio di chi dona a quello dell'amico. È <strong>definitivo</strong>: nessuno li può far tornare indietro.</p>
       <div class="fa-arena-donate-form">
-        <label>Da <select id="fa-donate-from" aria-label="Chi dona">${options(0)}</select></label>
-        <label>A <select id="fa-donate-to" aria-label="Chi riceve">${options(1)}</select></label>
+        <label>Da <select id="fa-donate-from" aria-label="Chi dona">${fromOptions}</select></label>
+        <label>A <select id="fa-donate-to" aria-label="Chi riceve">${toOptions}</select></label>
         <label>Quanti € <input id="fa-donate-amount" type="number" min="1" step="1" value="10" inputmode="numeric" aria-label="Importo in euro"></label>
         ${btn("donate","🎁 DONA")}
       </div>${note}</details>`;

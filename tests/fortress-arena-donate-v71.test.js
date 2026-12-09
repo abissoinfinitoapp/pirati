@@ -61,6 +61,20 @@ assert.equal(core.getBalance(wallet,'a1'),30);
 run('arenaDonate("p1","p2",30)');
 assert.equal(core.getBalance(wallet,'a1'),0);assert.equal(core.getBalance(wallet,'a2'),30);
 
+// Chi non gioca oggi (p3..p9 nella lista) può ricevere: il portafoglio è del suo personaggio.
+run('arena.stage="ready";renderArena()');
+assert.ok(html().includes('P5 · 0€ (non gioca oggi)'));
+wallet=core.addMoney(wallet,'a2',10);
+run('arenaDonate("p2","p5",10)');
+assert.equal(core.getBalance(wallet,'a5'),10);assert.equal(core.getBalance(wallet,'a2'),30);
+assert.ok(html().includes('P2 ha donato 10€ a P5'));
+// ...ma non può donare lui (non è nel torneo), e i nomi sconosciuti restano rifiutati.
+run('arenaDonate("p5","p0",5)');
+assert.equal(core.getBalance(wallet,'a5'),10);
+run('arenaDonate("p2","zzz",5)');
+assert.ok(html().includes('due giocatori diversi'));
+assert.equal(core.totalBalance(wallet),60);
+
 // Si dona solo tra gli scontri, e il messaggio sparisce al combattimento successivo.
 run('arena.stage="attack"');
 assert.equal(run('arenaDonate("p0","p2",5)'),null);
