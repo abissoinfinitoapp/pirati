@@ -260,6 +260,15 @@
   const show = (id) => { $(id).hidden = false; };
   const hide = (id) => { $(id).hidden = true; };
 
+  // Dopo il login si torna al gioco da cui si era partiti (solo pagine note: mai un indirizzo qualsiasi).
+  const GIOCHI = ["/gioco", "/fortress-army", "/deathmatch"];
+  function paginaDopoLogin() {
+    let p = "";
+    try { p = sessionStorage.getItem("pirati-dopo-login") || ""; sessionStorage.removeItem("pirati-dopo-login"); } catch (e) {}
+    p = p.replace(/\.html$/, "");
+    return GIOCHI.indexOf(p) !== -1 ? p : "/gioco";
+  }
+
   function enterHub(who) {
     show("already");
     $("already-who").textContent = who;
@@ -278,7 +287,7 @@
     enterHub("Sei entrato come " + user.email + ".");
     $("logout-btn").addEventListener("click", () => PIRATI_AUTH.signOut());
     // arriva qui rimandato da un gioco specifico (es. /gioco) senza sessione: torna là appena loggato.
-    if (q.get("login") === "1") location.href = "/gioco";
+    if (q.get("login") === "1") location.href = paginaDopoLogin();
     return;
   }
 
@@ -321,7 +330,7 @@
       msg.className = "msg ok"; msg.textContent = "";
       $("page-foot").textContent = "";
       enterHub("Sei entrato come " + u.email + ".");
-      if (q.get("login") === "1") location.href = "/gioco";
+      if (q.get("login") === "1") location.href = paginaDopoLogin();
     } catch (e) {
       msg.className = "msg err";
       if (e.code === "not_allowed") { msg.textContent = ""; apriRichiesta($("email").value); }

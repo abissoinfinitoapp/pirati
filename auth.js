@@ -95,7 +95,12 @@ window.PIRATI_AUTH = (function () {
     if (!enabled) return true;
     const { data } = await client.auth.getSession();
     const user = data && data.session && data.session.user;
-    if (!user) { location.replace("/?login=1"); return false; }
+    if (!user) {
+      // Ricorda da quale gioco si veniva (anche dopo il giro su Google): il login riporta li', non sempre a /gioco.
+      try { sessionStorage.setItem("pirati-dopo-login", location.pathname); } catch (e) {}
+      location.replace("/?login=1");
+      return false;
+    }
     if (!(await isAllowed(user.email))) {
       try { sessionStorage.setItem("pirati-rifiutata", user.email); } catch (e) {}
       await client.auth.signOut();
