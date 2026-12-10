@@ -1,0 +1,239 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Fortress Deathmatch</title>
+  <script src="config.js"></script>
+  <script src="vendor/supabase.js"></script>
+  <script src="auth.js"></script>
+  <script>
+    /* Stessa guardia di gioco.html: un solo login per tutta la hub.
+       Disattivata su localhost per il playtest. */
+    (function () {
+      var local = ["localhost", "127.0.0.1", "[::1]", ""].indexOf(location.hostname) !== -1;
+      if (local) return;
+      document.documentElement.style.visibility = "hidden";
+      PIRATI_AUTH.requireSession().then(function (ok) {
+        if (ok) document.documentElement.style.visibility = "";
+      });
+    })();
+  </script>
+  <script>/* Accesso dedicato: stessa app e stessi dati di Fortress Army, ma solo Deathmatch e Lotteria. */window.FORTRESS_DEATHMATCH_ONLY = true;</script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;900&family=Nunito:ital,wght@0,400;0,600;0,700;0,800;1,400&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles-fortress.css">
+  <script src="catalog/fortress-armi.js"></script>
+  <script src="catalog/fortress-items.js"></script>
+  <script src="catalog/fortress-characters.js"></script>
+  <script src="catalog/fortress-skins.js"></script>
+  <script src="engine/fortress-zone-director.js"></script>
+  <script src="catalog/fortress-zones.js"></script>
+  <script src="engine/fortress-combat.js"></script>
+  <script src="engine/fortress-loot.js"></script>
+  <script src="engine/fortress-gift-machine.js"></script>
+  <script src="engine/fortress-loop.js"></script>
+  <script src="engine/fortress-director.js"></script>
+  <script src="engine/fortress-skins-core.js"></script>
+  <script src="engine/fortress-lottery-core.js"></script>
+  <script src="engine/fortress-arsenal-core.js"></script>
+</head>
+<body>
+<div id="fortress-app">
+  <header class="fa-header">
+    <div>
+      <p class="fa-eyebrow">Tutti contro tutti · App Master</p>
+      <h1>⚔️ Fortress Deathmatch</h1>
+    </div>
+    <div class="fa-header-actions">
+      <button type="button" class="fa-btn fa-btn-ghost" id="fa-open-map-editor" data-open-map-editor hidden style="display:none">🛠️ Editor Mappe</button>
+      <button type="button" class="fa-btn fa-btn-ghost" id="fa-open-library" hidden style="display:none">📖 Libreria Armi</button>
+      <a class="fa-home-link" href="/">← Torna alla hub</a>
+    </div>
+  </header>
+
+  <main>
+
+    <!-- ===== Setup nuova partita ===== -->
+    <section class="fa-panel" id="fa-setup-screen" aria-label="Deathmatch">
+      <div class="fa-panel-head">
+        <h2>⚔️ Deathmatch</h2>
+        <p>Da 2 a 10 giocatori, tutti contro tutti: vinci soldi, compra skin e compagni, gioca i biglietti della lotteria.</p>
+      </div>
+      <div id="fa-setup-body"></div>
+    </section>
+
+    <!-- ===== Partita in corso: shell map-first ===== -->
+    <section id="fa-game-screen" hidden aria-label="Partita in corso">
+      <div class="fa-game-shellbar" id="fa-game-shellbar">
+        <div class="fa-shell-current" id="fa-shell-current"></div>
+        <div class="fa-shell-meta" id="fa-shell-meta"></div>
+        <div class="fa-shell-actions">
+          <button type="button" class="fa-shell-btn" id="fa-shell-world">🗺️ MAPPA</button>
+          <button type="button" class="fa-shell-btn" data-open-map-editor>🛠️ EDITOR</button>
+          <button type="button" class="fa-shell-btn is-primary" id="fa-shell-utility">☰ UTILITÀ</button>
+        </div>
+      </div>
+      <div class="fa-game-stage">
+        <div class="fa-map-wrap" id="fa-map-wrap">
+          <svg id="fa-map-connections" class="fa-map-connections"></svg>
+          <div id="fa-map-zones" class="fa-map-zones"></div>
+        </div>
+        <div class="fa-magnify-wrap" id="fa-magnify-wrap" hidden></div>
+        <aside id="fa-turn-panel" class="fa-turn-panel" aria-label="Pannello di turno"></aside>
+      </div>
+    </section>
+
+  </main>
+</div>
+
+<!-- ===== Attacco a dadi fisici (preview → inserimento risultati → esito) ===== -->
+<div id="fa-launch-overlay" class="fa-modal-overlay" hidden role="dialog" aria-modal="true" aria-label="Tiro di lancio">
+  <div class="fa-modal-panel fa-launch-panel">
+    <div id="fa-launch-content"></div>
+  </div>
+</div>
+
+<div id="fa-attack-overlay" class="fa-modal-overlay" hidden role="dialog" aria-modal="true" aria-label="Attacco">
+  <div class="fa-modal-panel fa-attack-panel" id="fa-attack-content"></div>
+</div>
+
+<!-- ===== Annunci del Director (round, Tempesta, KO, boss...) ===== -->
+<div id="fa-announcement-overlay" class="fa-modal-overlay" hidden role="dialog" aria-modal="true" aria-label="Annuncio">
+  <div class="fa-modal-panel fa-announcement-panel" id="fa-announcement-content"></div>
+</div>
+
+<!-- ===== Guided Turn UI: "ORA TOCCA A ..." tra un giocatore e il successivo ===== -->
+<div id="fa-turn-transition-overlay" class="fa-modal-overlay" hidden role="dialog" aria-modal="true" aria-label="Prossimo giocatore">
+  <div class="fa-modal-panel fa-transition-panel" id="fa-turn-transition-content"></div>
+</div>
+
+<!-- ===== Guided Turn UI: cassa appena aperta, "HAI TROVATO" + PRENDI ===== -->
+<div id="fa-chest-overlay" class="fa-modal-overlay" hidden role="dialog" aria-modal="true" aria-label="Cassa aperta">
+  <div class="fa-modal-panel fa-chest-panel" id="fa-chest-content"></div>
+</div>
+
+<!-- ===== Lotteria: biglietti guadagnati a fine Deathmatch ===== -->
+<div id="fa-lottery-overlay" class="fa-arena-overlay fa-lottery-overlay" hidden role="dialog" aria-modal="true" aria-label="Lotteria"></div>
+
+<!-- ===== Centro Utilità ===== -->
+<div id="fa-utility-overlay" class="fa-modal-overlay" hidden role="dialog" aria-modal="true" aria-label="Centro Utilità">
+  <div class="fa-modal-panel fa-utility-panel">
+    <header class="fa-utility-head">
+      <div><p class="fa-eyebrow">Tutto sotto controllo</p><h2>☰ UTILITÀ</h2></div>
+      <button type="button" class="fa-btn fa-btn-ghost" id="fa-utility-close">✕ Chiudi</button>
+    </header>
+    <div class="fa-utility-grid">
+      <button type="button" class="fa-utility-tile is-active" data-utility-tab="giocatori">👤<span>Giocatori</span></button>
+      <button type="button" class="fa-utility-tile" data-utility-tab="sessione">🎯<span>Sessione</span></button>
+      <button type="button" class="fa-utility-tile" data-utility-tab="inventario">🎒<span>Inventario</span></button>
+      <button type="button" class="fa-utility-tile" data-utility-tab="armi">🔫<span>Armi</span></button>
+      <button type="button" class="fa-utility-tile" data-utility-tab="cosmetici">🎭<span>Cosmetici</span></button>
+      <button type="button" class="fa-utility-tile" data-utility-tab="presenze">👥<span>Presenze</span></button>
+      <button type="button" class="fa-utility-tile" data-utility-tab="progressi">🎒<span>B-Pack</span></button>
+      <button type="button" class="fa-utility-tile" data-utility-tab="regali">🎁<span>Regali</span></button>
+      <button type="button" class="fa-utility-tile" data-utility-tab="diagnostica">🧪<span>Diagnostica</span></button>
+    </div>
+    <div class="fa-utility-content">
+      <section data-utility-panel="giocatori" class="fa-utility-pane is-active"><div id="fa-utility-players"></div></section>
+      <section data-utility-panel="sessione" class="fa-utility-pane"><div id="fa-utility-session"></div></section>
+      <section data-utility-panel="inventario" class="fa-utility-pane"><div id="fa-utility-inventory"></div></section>
+      <section data-utility-panel="armi" class="fa-utility-pane">
+        <div class="fa-utility-card fa-utility-weapons-card">
+          <h3>🔫 Armi</h3>
+          <p>Cerca, filtra e consulta l'arsenale senza uscire da Utilità.</p>
+          <div id="fa-utility-library-host" class="fa-utility-library-host"></div>
+        </div>
+      </section>
+      <section data-utility-panel="cosmetici" class="fa-utility-pane">
+        <div class="fa-panel fa-wardrobe-in-utility" aria-label="Guardaroba">
+          <div class="fa-panel-head"><h2>🎭 Guardaroba</h2><p>Solo cosmetici. Totale guadagnato: <strong id="fa-money">0</strong>€</p><div id="fa-wallets" class="fa-wallets"></div></div>
+          <div class="fa-library-controls"><select id="fa-wardrobe-rarity" class="fa-library-select" aria-label="Filtra per rarità"></select><select id="fa-wardrobe-character" class="fa-library-select" aria-label="Filtra per personaggio"></select></div>
+          <p id="fa-wardrobe-count" class="fa-library-count"></p><div id="fa-wardrobe-grid" class="fa-shop-grid"></div>
+        </div>
+      </section>
+      <section data-utility-panel="presenze" class="fa-utility-pane"><div id="fa-presence-bar" class="fa-presence-bar"></div></section>
+      <section data-utility-panel="progressi" class="fa-utility-pane"><div id="fa-utility-progress"></div></section>
+      <section data-utility-panel="regali" class="fa-utility-pane"><div id="fa-utility-gifts"></div></section>
+      <section data-utility-panel="diagnostica" class="fa-utility-pane"><div id="fa-utility-diagnostics"></div></section>
+    </div>
+  </div>
+</div>
+
+
+<!-- ===== Macchina Regali Rive ===== -->
+<div id="fa-gift-overlay" class="fa-modal-overlay fa-gift-overlay" hidden role="dialog" aria-modal="true" aria-label="Macchina Regali">
+  <div class="fa-modal-panel fa-gift-panel">
+    <header class="fa-gift-head">
+      <div><p class="fa-eyebrow">Area premio</p><h2>🎁 MACCHINA REGALI</h2></div>
+      <button type="button" class="fa-btn fa-btn-ghost" id="fa-gift-close">✕ Chiudi</button>
+    </header>
+    <div id="fa-gift-turn" class="fa-gift-turn"></div>
+    <div class="fa-gift-stage">
+      <canvas id="fa-gift-rive-canvas" width="900" height="650" aria-label="Macchinario dei regali animato"></canvas>
+      <div id="fa-gift-reward-window" class="fa-gift-reward-window" hidden></div>
+    </div>
+    <div id="fa-gift-controls" class="fa-gift-controls"></div>
+  </div>
+</div>
+
+<!-- ===== Editor permanente dei Node Graph ===== -->
+<div id="fa-map-editor" class="fa-modal-overlay" hidden role="dialog" aria-modal="true" aria-label="Editor Mappe">
+  <div class="fa-modal-panel fa-map-editor-panel">
+    <header class="fa-map-editor-head">
+      <div><p class="fa-eyebrow">Strumento Master</p><h2>🛠️ EDITOR MAPPE</h2></div>
+      <button type="button" class="fa-btn fa-btn-ghost" id="fa-map-editor-close">✕ Chiudi</button>
+    </header>
+    <div class="fa-map-editor-toolbar">
+      <label>Zona<select id="fa-map-editor-zone"></select></label>
+      <button type="button" class="fa-btn fa-btn-ghost" id="fa-map-editor-entry">🟢 Imposta Entry</button>
+      <button type="button" class="fa-btn fa-btn-ghost" id="fa-map-editor-connect">🔗 Collega / Scollega</button>
+      <button type="button" class="fa-btn fa-btn-ghost" id="fa-map-editor-reset">↶ Ripristina</button>
+      <button type="button" class="fa-btn fa-btn-primary" id="fa-map-editor-save">💾 Salva Layout</button>
+      <input type="file" id="fa-map-editor-import-file" accept="application/json,.json" hidden>
+    </div>
+    <div class="fa-map-editor-configbar" aria-label="Importa o esporta configurazione mappa">
+      <button type="button" class="fa-btn fa-btn-ghost fa-map-editor-config-btn" id="fa-map-editor-import">📥 IMPORTA CONFIG</button>
+      <button type="button" class="fa-btn fa-btn-ghost fa-map-editor-config-btn" id="fa-map-editor-export">📤 ESPORTA CONFIG</button>
+    </div>
+    <p class="fa-map-editor-help">Trascina i nodi sulla mappa. Seleziona un nodo e usa <b>Imposta Entry</b>. Per i collegamenti premi <b>Collega / Scollega</b>, poi tocca due nodi. <b>Esporta Config</b> crea il JSON portabile da integrare nel progetto; <b>Importa Config</b> lo riapre nell’editor. Salva Layout resta una bozza persistente su questo dispositivo.</p>
+    <div id="fa-map-editor-status" class="fa-map-editor-status"></div>
+    <div id="fa-map-editor-board" class="fa-map-editor-board"></div>
+  </div>
+</div>
+
+<!-- ===== Libreria Armi (sola consultazione) ===== -->
+<div id="fa-library" class="fa-library-overlay" hidden role="dialog" aria-modal="true" aria-label="Libreria Armi">
+  <div class="fa-library-panel">
+    <header class="fa-library-header">
+      <div>
+        <p class="fa-eyebrow">Sola consultazione</p>
+        <h2>📖 Libreria Armi</h2>
+      </div>
+      <button type="button" class="fa-btn fa-btn-ghost" id="fa-library-close">✕ Chiudi</button>
+    </header>
+
+    <div class="fa-library-controls">
+      <input type="search" id="fa-library-search" class="fa-library-search" placeholder="Cerca arma...">
+      <select id="fa-library-category" class="fa-library-select" aria-label="Filtra per categoria"></select>
+      <select id="fa-library-rarity" class="fa-library-select" aria-label="Filtra per rarità"></select>
+      <select id="fa-library-sort" class="fa-library-select" aria-label="Ordina per"></select>
+    </div>
+
+    <p id="fa-library-count" class="fa-library-count"></p>
+
+    <div id="fa-library-grid" class="fa-library-grid"></div>
+  </div>
+</div>
+
+<!-- ===== Dettaglio singola arma (sola consultazione) ===== -->
+<div id="fa-weapon-detail" class="fa-modal-overlay" hidden role="dialog" aria-modal="true" aria-label="Dettaglio arma">
+  <div class="fa-modal-panel" id="fa-weapon-detail-content"></div>
+</div>
+
+<script src="https://unpkg.com/@rive-app/canvas@2.43.1/rive.js"></script>
+<script src="fortress-army.js"></script>
+<script src="fortress-game-ui.js"></script>
+</body>
+</html>

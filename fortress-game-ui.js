@@ -986,6 +986,11 @@
   }
 
   function renderSetup() {
+    // Accesso dedicato (deathmatch.html): niente Avventura, solo Deathmatch e Lotteria.
+    if (window.FORTRESS_DEATHMATCH_ONLY) {
+      $("fa-setup-body").innerHTML = `<div class="fa-arena-entry"><button type="button" class="fa-btn fa-btn-primary" id="fa-open-arena">⚔️ GIOCA IL DEATHMATCH</button><button type="button" class="fa-btn fa-btn-ghost" id="fa-open-lottery">🎟️ LOTTERIA${lotteryApi&&lotteryApi.totalTickets()>0?` · ${lotteryApi.totalTickets()} biglietti`:""}</button></div>`;
+      return;
+    }
     ensureSetupPlayers();
     const countOptions = Array.from({ length: MAX_PLAYERS - 1 }, (_, i) => i + 2); // 2..MAX_PLAYERS
     const countSelect = `<div class="fa-setup-count"><label for="fa-setup-count-select">Bambini registrati nel roster</label>
