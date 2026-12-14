@@ -2527,3 +2527,14 @@ body.fa-game-active .fa-header { display:none; }
 .fa-arena-explain ol{margin:0;padding-left:22px;text-align:left;display:grid;gap:6px;font-size:.92rem;line-height:1.4}
 .fa-arena-explain ol small{opacity:.75}
 @media(max-width:520px){.fa-arena-ladder{font-size:.8rem}.fa-arena-ladder td{padding:6px 5px}}
+
+/* Negozio Arena compatto: scelta acquirente + schede + card piccole */
+.fa-arena-shop .fa-arena-chips{margin:8px 0}
+.fa-arena-shop-wallet{margin:4px 0;font-size:.9rem}
+.fa-arena-shop-group{margin:10px 0 4px;font-size:.85rem;letter-spacing:.04em}
+.fa-arena-companions-note{margin:6px 0;font-size:.82rem;opacity:.85}
+.fa-arena-shop-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px}
+.fa-arena-shop-grid .fa-arena-shop-item{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-height:0;padding:7px 6px;font-size:.8rem;overflow-wrap:anywhere}
+.fa-arena-shop-grid .fa-arena-shop-item small{opacity:.83;font-size:.72rem}
+.fa-arena-shop-grid .fa-arena-companion-thumb{width:48px;height:48px;object-fit:cover;border-radius:8px}
+@media(max-width:520px){.fa-arena-shop-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.fa-arena-shop-grid .fa-arena-shop-item{min-height:0}}

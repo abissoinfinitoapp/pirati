@@ -38,7 +38,7 @@ fresh();
 run('arenaBuyCompanion("p0","dragone-di-lava")');
 assert.equal(run('arena.players[0].pet'),null);
 wallet=core.addMoney(wallet,'a0',200);
-run('renderArena()');
+run('arena.shopTab="pets";renderArena()');
 assert.ok(html().includes('data-arena="buy-companion"'));
 run('arenaBuyCompanion("p0","dragone-di-lava")');
 assert.equal(core.getBalance(wallet,'a0'),50);

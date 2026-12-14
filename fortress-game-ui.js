@@ -5065,13 +5065,15 @@
   function arenaSkill(p) {return p&&!p.animal&&p.hp>0?p.skill:null;}
   function arenaSkillName(id) {return ARENA_SKILLS.find(x=>x.id===id)?.name||"";}
   function arenaEliminateSkill(p) {if(p&&!p.animal&&p.hp<=0) {p.skill=null;p.skillUsed=null;} }
-  function arenaSkillDice(p,attacking) {return (attacking&&(p.boost||arenaSkill(p)==="destiny"||arenaWeaponDice(p,attacking)))?3:2;}
+  function arenaSkillDice(p,attacking) {return (attacking&&(p.boost||p.tripleDice||arenaSkill(p)==="destiny"||arenaWeaponDice(p,attacking)))?3:2;}
   // Bonus che si sommano ai dadi, con il loro nome: servono per spiegare il conto ai bambini.
+  // Negozio: "Arma +50%" vale per tutto il torneo (arrotondato).
+  function arenaWeaponBoosted(p,v) {return p?.weaponBoost?Math.round((Number(v)||0)*1.5):(Number(v)||0);}
   function arenaBonusParts(p,rolls,attacking) {
     const parts=[], add=(label,value)=>{ if(value) parts.push({label,value}); };
     const weapon=arenaWeapon(p);
-    if(!p?.animal && p?.giftWeapon && !weapon && attacking) add(arenaGiftName(p)||"Arma regalo",arenaGiftBonus(p));
-    if(weapon&&((attacking&&weapon.kind!=="defense")||(!attacking&&weapon.kind==="defense"))) add(weapon.name,weapon.bonus);
+    if(!p?.animal && p?.giftWeapon && !weapon && attacking) add((arenaGiftName(p)||"Arma regalo")+(p.weaponBoost?" +50%":""),arenaWeaponBoosted(p,arenaGiftBonus(p)));
+    if(weapon&&((attacking&&weapon.kind!=="defense")||(!attacking&&weapon.kind==="defense"))) add(weapon.name+(p.weaponBoost?" +50%":""),arenaWeaponBoosted(p,weapon.bonus));
     if(attacking&&arenaSkill(p)==="fire") add(arenaSkillName("fire"),2);
     if(attacking&&arenaSkill(p)==="devastating") add(arenaSkillName("devastating"),rolls.length*2);
     if(attacking && p?.animal) add(p.upgradeName||"Furia",p.attackBonus||0);
@@ -5803,6 +5805,8 @@
         if(op==="confirm-dice") { arenaConfirmDice(); return; }
         if(op==="pet-defend") { arenaChoosePetDefense(btn.dataset.choice==="pet"); return; }
         if(op==="steal-choice") { arenaChooseSteal(btn.dataset.choice==="steal"); return; }
+        if(op==="shop-buyer" && arena && arena.stage==="ready") { arena.shopBuyer=btn.dataset.player; arena.shopOpen=true; arenaStore(); renderArena(); return; }
+        if(op==="shop-tab" && arena && arena.stage==="ready") { arena.shopTab=btn.dataset.tab==="pets"?"pets":"items"; arena.shopOpen=true; arenaStore(); renderArena(); return; }
         if(op==="buy") { arenaBuyItem(btn.dataset.player, btn.dataset.item); return; }
         if(op==="buy-companion") {
           const p=arena&&arenaPlayer(btn.dataset.player), spec=ARENA_COMPANIONS.find(c=>c.id===btn.dataset.item);
@@ -5855,11 +5859,13 @@
     if (!p) return "";
     const entries=[];
     const weapon=arenaWeapon(p),special=arenaSpecial(p),skill=arenaSkill(p);
-    if (p.giftWeapon && !weapon) entries.push({icon:"🎁",name:arenaGiftName(p),detail:`${p.giftWeapon.rarity} · +${arenaGiftBonus(p)} attacco`,type:"weapon"});
-    if (weapon) entries.push({icon:"🔫",name:weapon.name,detail:weapon.kind==="rocket"?"+1 dado in attacco":weapon.kind==="defense"?`+${weapon.bonus} difesa`:`+${weapon.bonus} attacco`,type:"weapon"});
+    if (p.giftWeapon && !weapon) entries.push({icon:"🎁",name:arenaGiftName(p),detail:`${p.giftWeapon.rarity} · +${arenaWeaponBoosted(p,arenaGiftBonus(p))} attacco`,type:"weapon"});
+    if (weapon) entries.push({icon:"🔫",name:weapon.name,detail:weapon.kind==="rocket"?"+1 dado in attacco":weapon.kind==="defense"?`+${arenaWeaponBoosted(p,weapon.bonus)} difesa`:`+${arenaWeaponBoosted(p,weapon.bonus)} attacco`,type:"weapon"});
     if (special) entries.push({icon:"💥",name:special.name,detail:`${special.tier} · 1 attacco`,type:"special"});
     if (skill) entries.push({icon:"✨",name:arenaSkillName(skill),detail:"Skill campione",type:"skill"});
     if (p.boost) entries.push({icon:"⚡",name:"Potenza",detail:"+1 dado al prossimo attacco",type:"boost"});
+    const bought=[p.hpBoost&&"+50% HP",p.shieldBoost&&"+50% scudo",p.weaponBoost&&"arma +50%",p.tripleDice&&"3 dadi in attacco"].filter(Boolean);
+    if (bought.length) entries.push({icon:"🛒",name:"Dal negozio",detail:bought.join(" · ")+" · fino a fine torneo",type:"boost"});
     if ((p.directChallenges||0)>0) entries.push({icon:"🎯",name:"Sfida Diretta",detail:`${p.directChallenges} disponibili`,type:"direct"});
     if (p.upgradeName) entries.push({icon:"🐾",name:p.upgradeName,detail:"Potenziamento",type:"upgrade"});
     if (arenaHasPet(p)||(p.pet?.bought&&p.hp>0)) entries.push({icon:p.pet.icon||"🐾",name:p.pet.name,detail:arenaPetDetail(p.pet),type:"pet"});
@@ -5930,20 +5936,33 @@
   // V67 negozio dell'arena: i soldi del portafoglio del personaggio si spendono solo qui.
   // Ogni oggetto è monouso e si applica subito con i meccanismi già esistenti (HP, scudo, boost).
   const ARENA_SHOP=[
-    {id:"potion-small",icon:"🧪",name:"Pozione piccola",price:10,desc:"+40 ❤️ subito (max HP)"},
-    {id:"potion-large",icon:"⚗️",name:"Pozione grande",price:18,desc:"+80 ❤️ subito (max HP)"},
-    {id:"shield",icon:"🛡️",name:"Scudo rinforzato",price:8,desc:"+30 🛡️ subito"},
-    {id:"dice",icon:"🎲",name:"Dado in più",price:15,desc:"+1 dado al prossimo attacco, poi si consuma"}
+    {id:"potion-small",group:"now",icon:"🧪",name:"Pozione piccola",price:10,desc:"+40 ❤️ subito (max HP)"},
+    {id:"potion-large",group:"now",icon:"⚗️",name:"Pozione grande",price:18,desc:"+80 ❤️ subito (max HP)"},
+    {id:"shield",group:"now",icon:"🛡️",name:"Scudo rinforzato",price:8,desc:"+30 🛡️ subito"},
+    {id:"dice",group:"now",icon:"🎲",name:"Dado in più",price:15,desc:"+1 dado al prossimo attacco, poi si consuma"},
+    // Potenziamenti che durano per tutto il torneo (si perdono col torneo, non si ricomprano due volte).
+    {id:"hp-boost",group:"tournament",icon:"💖",name:"+50% HP",price:50,desc:"HP massimi e attuali +50%"},
+    {id:"shield-boost",group:"tournament",icon:"🔰",name:"+50% scudo",price:50,desc:"Scudo massimo e attuale +50%"},
+    {id:"weapon-boost",group:"tournament",icon:"🗡️",name:"Arma +50%",price:100,desc:"Il bonus della tua arma +50%"},
+    {id:"triple-dice",group:"tournament",icon:"🎯",name:"3 dadi sempre",price:200,desc:"Attacchi con 3 dadi in ogni scontro"}
   ];
   function arenaBalance(p) {
     if (!p || p.animal || !p.avatarId || typeof walletApi==="undefined" || !walletApi) return 0;
     return walletApi.getBalance(p.avatarId);
   }
+  function arenaWeaponPower(p) {const w=arenaWeapon(p);return w?(Number(w.bonus)||0):arenaGiftBonus(p);}
   // Motivo per cui un oggetto non si può comprare adesso (null = acquistabile).
   function arenaShopBlock(p,item) {
     if (arenaBalance(p) < item.price) return "Soldi insufficienti";
     if (item.id.startsWith("potion") && p.hp >= (p.maxHp||100)) return "HP già al massimo";
     if (item.id==="dice" && p.boost) return "Già pronto il dado in più";
+    if (item.id==="hp-boost" && p.hpBoost) return "Già attivo";
+    if (item.id==="shield-boost" && p.shieldBoost) return "Già attivo";
+    if (item.id==="triple-dice" && p.tripleDice) return "Già attivo";
+    if (item.id==="weapon-boost") {
+      if (p.weaponBoost) return "Già attivo";
+      if (arenaWeaponPower(p)<=0) return "Serve un'arma con bonus";
+    }
     return null;
   }
   function arenaBuyItem(playerId,itemId) {
@@ -5955,20 +5974,43 @@
     else if (item.id==="potion-large") p.hp=Math.min(p.maxHp||100,p.hp+80);
     else if (item.id==="shield") p.shield=(p.shield||0)+30;
     else if (item.id==="dice") p.boost=true;
+    else if (item.id==="hp-boost") {
+      const max=p.maxHp||100, gain=Math.round(max*0.5);
+      p.maxHp=max+gain; p.hp+=gain; p.hpBoost=true;
+    } else if (item.id==="shield-boost") {
+      const max=Number(p.maxShield)||40, gain=Math.round(max*0.5);
+      p.maxShield=max+gain; p.shield=(p.shield||0)+gain; p.shieldBoost=true;
+    } else if (item.id==="weapon-boost") p.weaponBoost=true;
+    else if (item.id==="triple-dice") p.tripleDice=true;
+    arena.shopOpen=true;
     playSfx("heal");
     arenaStore(); renderArena();
   }
-  // Pannello chiuso di default: una riga per combattente con i 4 oggetti.
+  // Negozio compatto: si sceglie chi compra (una riga di pulsanti), poi due schede
+  // (oggetti / compagni) con card piccole. Resta aperto dopo ogni acquisto.
+  function arenaShopBuyer() {
+    const alive=arenaAlivePlayers().filter(p=>!p.animal);
+    return alive.find(p=>p.id===arena.shopBuyer)||alive[0]||null;
+  }
+  function arenaShopItemHtml(p,item) {
+    const block=arenaShopBlock(p,item);
+    return `<button class="fa-arena-btn fa-arena-shop-item" data-arena="buy" data-player="${arenaEscape(p.id)}" data-item="${item.id}" ${block?"disabled":""} title="${arenaEscape(block||item.desc)}"><strong>${item.icon} ${arenaEscape(item.name)} · ${item.price}€</strong><small>${arenaEscape(block||item.desc)}</small></button>`;
+  }
   function arenaShopHtml(btn) {
-    const rows=arenaAlivePlayers().filter(p=>!p.animal).map(p=>{
-      const buttons=ARENA_SHOP.map(item=>{
-        const block=arenaShopBlock(p,item);
-        return `<button class="fa-arena-btn" data-arena="buy" data-player="${arenaEscape(p.id)}" data-item="${item.id}" ${block?"disabled":""} title="${arenaEscape(block||item.desc)}"><strong>${item.icon} ${arenaEscape(item.name)} · ${item.price}€</strong><small>${arenaEscape(block||item.desc)}</small></button>`;
-      }).join("");
-      return `<div class="fa-arena-shop-row"><strong>${arenaEscape(p.name)}</strong><span>💶 ${arenaBalance(p)}€</span><div class="fa-arena-choices">${buttons}</div>${arenaCompanionShopHtml(p)}</div>`;
-    }).join("");
-    if (!rows) return "";
-    return `<details class="fa-arena-damage-guide fa-arena-shop"><summary>🏪 NEGOZIO ARENA (si spendono solo qui)</summary>${rows}</details>`;
+    const buyer=arenaShopBuyer();
+    if (!buyer) return "";
+    const tab=arena.shopTab==="pets"?"pets":"items";
+    const chips=arenaAlivePlayers().filter(p=>!p.animal).map(p=>`<button type="button" class="fa-arena-chip ${p.id===buyer.id?"is-active":""}" data-arena="shop-buyer" data-player="${arenaEscape(p.id)}" aria-pressed="${p.id===buyer.id}">${arenaEscape(p.name)} · ${arenaBalance(p)}€</button>`).join("");
+    const tabBtn=(id,label)=>`<button type="button" class="fa-arena-chip fa-arena-shop-tab ${tab===id?"is-active":""}" data-arena="shop-tab" data-tab="${id}" aria-pressed="${tab===id}">${label}</button>`;
+    const group=(id,title)=>`<h4 class="fa-arena-shop-group">${title}</h4><div class="fa-arena-shop-grid">${ARENA_SHOP.filter(i=>i.group===id).map(i=>arenaShopItemHtml(buyer,i)).join("")}</div>`;
+    const body=tab==="pets"
+      ? arenaCompanionShopHtml(buyer)
+      : group("now","⚡ Si usano subito")+group("tournament","🏆 Durano tutto il torneo");
+    return `<details class="fa-arena-damage-guide fa-arena-shop" ${arena.shopOpen?"open":""}><summary>🏪 NEGOZIO ARENA (si spendono solo qui)</summary>
+      <div class="fa-arena-chips" role="group" aria-label="Chi compra">${chips}</div>
+      <p class="fa-arena-shop-wallet">💶 <strong>${arenaEscape(buyer.name)}</strong> ha ${arenaBalance(buyer)}€</p>
+      <div class="fa-arena-chips" role="group" aria-label="Cosa comprare">${tabBtn("items","🧪 OGGETTI")}${tabBtn("pets","🐾 COMPAGNI")}</div>
+      ${body}</details>`;
   }
   function arenaCompanionShopHtml(p) {
     if (p.pet?.bought) return `<p class="fa-arena-companion-owned">${p.pet.icon} Compagno: <strong>${arenaEscape(p.pet.name)}</strong> · ${p.pet.hp>0?`❤️ ${p.pet.hp}/${p.pet.maxHp}`:"esausto"}</p>`;
@@ -5976,9 +6018,9 @@
       const block=arenaCompanionBlock(p,c);
       const desc=`❤️ ${c.maxHp} · +${c.attackBonus} attacco${arenaHasPet(p)?` · prende il posto di ${p.pet.name}`:""}`;
       const img=arenaCreatureImage(c.id), thumb=img?`<img class="fa-arena-companion-thumb" src="${img}" alt="" loading="lazy">`:"";
-      return `<button class="fa-arena-btn" data-arena="buy-companion" data-player="${arenaEscape(p.id)}" data-item="${c.id}" ${block?"disabled":""}>${thumb}<strong>${c.icon} ${arenaEscape(c.name)} · ${c.price}€</strong><small>${arenaEscape(block?`${desc} · ${block}`:desc)}</small></button>`;
+      return `<button class="fa-arena-btn fa-arena-shop-item" data-arena="buy-companion" data-player="${arenaEscape(p.id)}" data-item="${c.id}" ${block?"disabled":""}>${thumb}<strong>${c.icon} ${arenaEscape(c.name)} · ${c.price}€</strong><small>${arenaEscape(block?`${desc} · ${block}`:desc)}</small></button>`;
     }).join("");
-    return `<details class="fa-arena-companions"><summary>🐾 COMPAGNI · restano finché resti in vita, nessuno può rubarli</summary><div class="fa-arena-choices">${buttons}</div></details>`;
+    return `<p class="fa-arena-companions-note">🐾 Restano finché resti in vita, nessuno può rubarli</p><div class="fa-arena-shop-grid">${buttons}</div>`;
   }
   // V69: scelta di chi attacca con un compagno.
   function arenaPetAttackHtml(a) {

@@ -21,7 +21,7 @@ bal.a0=50;bal.a1=0;
 setup();
 assert.ok(html().includes('<details class="fa-arena-damage-guide fa-arena-shop"'));
 assert.ok(!/fa-arena-shop"\s+open/.test(html()),'negozio chiuso di default');
-for(const id of ['potion-small','potion-large','shield','dice']) assert.ok(html().includes(`data-item="${id}"`),'manca '+id);
+for(const id of ['potion-small','potion-large','shield','dice','hp-boost','shield-boost','weapon-boost','triple-dice']) assert.ok(html().includes(`data-item="${id}"`),'manca '+id);
 // 2) Il portafoglio appare nella scheda giocatore.
 assert.ok(html().includes('Portafoglio: <strong>50€</strong>'));
 
@@ -64,5 +64,39 @@ let st=core.addMoney(core.defaultState(),'a0',20);
 assert.equal(core.getBalance(core.spendMoney(st,'a0',15),'a0'),5);
 assert.equal(core.spendMoney(st,'a0',25),st,'spesa oltre il saldo: stato invariato');
 assert.equal(core.spendMoney(st,'a0',0),st);
+
+// 10) Potenziamenti per tutto il torneo: +50% HP / scudo (50€), arma +50% (100€), 3 dadi sempre (200€).
+bal.a0=500; setup();
+run('arenaBuyItem(arena.players[0].id,"hp-boost")');
+assert.equal(bal.a0,450);assert.equal(run('arena.players[0].maxHp'),150);assert.equal(run('arena.players[0].hp'),150);
+run('arenaBuyItem(arena.players[0].id,"hp-boost")');assert.equal(bal.a0,450,'HP boost una volta sola');
+run('arenaBuyItem(arena.players[0].id,"shield-boost")');
+assert.equal(bal.a0,400);assert.equal(run('arena.players[0].maxShield'),60);assert.equal(run('arena.players[0].shield'),60);
+run('arenaBuyItem(arena.players[0].id,"shield-boost")');assert.equal(bal.a0,400);
+run('arenaBuyItem(arena.players[0].id,"weapon-boost")');assert.equal(bal.a0,400,'senza arma non si compra');
+run('arena.players[0].giftWeapon={id:"x",name:"Arma",rarity:"rara"};');
+const base=run('arenaGiftBonus(arena.players[0])');
+if(base>0){
+  run('arenaBuyItem(arena.players[0].id,"weapon-boost")');
+  assert.equal(bal.a0,300);
+  assert.equal(run('arenaBonusParts(arena.players[0],[3,3],true)[0].value'),Math.round(base*1.5));
+}
+assert.equal(run('arenaSkillDice(arena.players[0],true)'),2);
+run('arenaBuyItem(arena.players[0].id,"triple-dice")');
+const left=bal.a0;
+assert.equal(run('arenaSkillDice(arena.players[0],true)'),3);assert.equal(run('arenaSkillDice(arena.players[0],false)'),2,'in difesa restano 2');
+run('arena.players[0].boost=false;');assert.equal(run('arenaSkillDice(arena.players[0],true)'),3,'3 dadi anche dopo un attacco');
+run('arenaBuyItem(arena.players[0].id,"triple-dice")');assert.equal(bal.a0,left,'3 dadi una volta sola');
+// 3 dadi non costa se il saldo non basta
+bal.a0=199; setup(); run('arenaBuyItem(arena.players[1].id,"triple-dice")'); 
+run('arenaBuyItem(arena.players[0].id,"triple-dice")'); assert.equal(bal.a0,199);
+// 11) Negozio compatto: un solo acquirente alla volta, schede oggetti/compagni, resta aperto dopo l'acquisto
+bal.a0=500; setup();
+run('arena.shopBuyer=arena.players[1].id;renderArena()');
+assert.ok(html().includes(`data-player="${run('arena.players[1].id')}" data-item="hp-boost"`));
+assert.ok(!html().includes(`data-player="${run('arena.players[0].id')}" data-item="hp-boost"`),'solo l\'acquirente scelto');
+assert.ok(!html().includes('data-arena="buy-companion"'),'compagni in un\'altra scheda');
+run('arena.shopOpen=false;arena.shopBuyer=arena.players[0].id;arenaBuyItem(arena.players[0].id,"dice")');
+assert.ok(/fa-arena-shop"\s+open/.test(html()),'dopo un acquisto il negozio resta aperto');
 
 console.log('V67: negozio arena (pozioni, scudo, dado) con saldo e prezzi OK');
