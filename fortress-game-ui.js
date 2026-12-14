@@ -5121,7 +5121,17 @@
     {id:"scorpione-guerriero",name:"Scorpione Guerriero",maxHp:90,icon:"🦂"},
     {id:"armadillo-spinato",name:"Armadillo Spinato",maxHp:115,icon:"🦔"}
   ];
-  const ARENA_BEAST_POOL = [...ARENA_ANIMALS,...ARENA_ODD_CREATURES];
+  // Mostri potenti: 200-400 HP e 150 di scudo fin dall'ingresso. Ogni ondata ne porta al massimo uno.
+  const ARENA_BOSS_SHIELD = 150;
+  const ARENA_MONSTERS = [
+    {id:"rospo-mangiatutto",name:"Rospo Mangiatutto",maxHp:200,icon:"🐸"},
+    {id:"scheletro-guerriero",name:"Scheletro Guerriero",maxHp:250,icon:"💀"},
+    {id:"golem-di-fango",name:"Golem di Fango",maxHp:280,icon:"🟤"},
+    {id:"montagna-di-ossa",name:"Montagna di Ossa",maxHp:320,icon:"🦴"},
+    {id:"minotauro-furioso",name:"Minotauro Furioso",maxHp:360,icon:"🪓"},
+    {id:"idra-tricefala",name:"Idra Tricefala",maxHp:400,icon:"🐉"}
+  ].map((m) => ({...m,shield:ARENA_BOSS_SHIELD,monster:true}));
+  const ARENA_BEAST_POOL = [...ARENA_ANIMALS,...ARENA_ODD_CREATURES,...ARENA_MONSTERS];
   // Immagini delle creature: assets/fortress/enemy/<id>.webp (1024x1024, soggetto centrato).
   // Il test fortress-arena-result-v60 verifica che ogni creatura abbia il file su disco; togliere un id da qui riporta all'emoji.
   // Finche' manca il file assets/fortress/enemy/<id>.webp l'id sta qui e il gioco mostra l'emoji.
@@ -5213,10 +5223,11 @@
   function arenaBeginAnimalWave() {
     if (!arenaShouldAnimalWave()) return false;
     const used=new Set(arena.animals.fighters.map(a=>a.species));
-    const choices=arenaShuffle(ARENA_BEAST_POOL.filter(a=>!used.has(a.id))).slice(0,3);
+    let monsters=0;
+    const choices=arenaShuffle(ARENA_BEAST_POOL.filter(a=>!used.has(a.id))).filter(a=>!a.monster||++monsters<=1).slice(0,3);
     const wave=++arena.animals.waves;
     for (const a of choices) arena.animals.fighters.push({id:`animal-${wave}-${a.id}`,species:a.id,
-      name:a.name,icon:a.icon,animal:true,maxHp:a.maxHp,hp:a.maxHp,shield:0,attacks:0,defends:0,lastMatch:0});
+      name:a.name,icon:a.icon,animal:true,maxHp:a.maxHp,hp:a.maxHp,shield:a.shield||0,maxShield:a.shield||0,attacks:0,defends:0,lastMatch:0});
     arena.stage="animal-wave"; arenaStore(); playSfx("enemy-spawn"); return true;
   }
   function arenaAnimalDeaths() { return (arena.animals?.fighters||[]).filter(a=>a.hp===0).length; }

@@ -7,10 +7,10 @@ const start = () => Object.assign(skins.defaultState(), { ticketsByCharacter: {}
 const COMPANIONS = { companionIds: ["gatto", "troll", "dragone"] };
 const money = lottery.PRIZES.filter((p) => p.kind !== "companion");
 
-test("la tabella premi vale 100% e il valore medio resta sotto i 6€", () => {
+test("la tabella premi vale 100% e il valore medio resta tra 7€ e 10€", () => {
   const total = lottery.PRIZES.reduce((s, p) => s + p.weight, 0);
   assert.ok(Math.abs(total - 100) < 1e-9, "somma pesi " + total);
-  assert.ok(lottery.averagePrize() > 3 && lottery.averagePrize() < 6, "media " + lottery.averagePrize());
+  assert.ok(lottery.averagePrize() > 7 && lottery.averagePrize() < 10, "media " + lottery.averagePrize());
   assert.ok(money.every((p) => Number.isInteger(p.amount) && p.amount > 0));
   assert.equal(lottery.PRIZES.filter((p) => p.kind === "companion").length, 1);
 });
@@ -18,12 +18,14 @@ test("la tabella premi vale 100% e il valore medio resta sotto i 6€", () => {
 test("drawPrize rispetta i confini dei pesi (compagno possibile)", () => {
   const amount = (r) => { const p = lottery.drawPrize(() => r, COMPANIONS); return p.kind === "companion" ? "compagno" : p.amount; };
   assert.equal(amount(0), 1);
-  assert.equal(amount(0.3499), 1);
-  assert.equal(amount(0.35), 2);
-  assert.equal(amount(0.6399), 2);
-  assert.equal(amount(0.64), 5);
-  assert.equal(amount(0.9649), 50);
-  assert.equal(amount(0.965), 100);
+  assert.equal(amount(0.2199), 1);
+  assert.equal(amount(0.22), 2);
+  assert.equal(amount(0.4399), 2);
+  assert.equal(amount(0.44), 5);
+  assert.equal(amount(0.6899), 5);
+  assert.equal(amount(0.69), 10);
+  assert.equal(amount(0.9549), 50);
+  assert.equal(amount(0.955), 100);
   assert.equal(amount(0.9699), 100);
   assert.equal(amount(0.97), "compagno");
   assert.equal(amount(0.99999), "compagno");

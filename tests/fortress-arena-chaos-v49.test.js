@@ -7,7 +7,7 @@ const ctx={localStorage:{getItem:k=>saved.get(k)||null,setItem:(k,v)=>saved.set(
  ARMI:[],MAX_PLAYERS:10,CHARACTERS:Array.from({length:10},(_,i)=>({id:'a'+i,name:'A'+i})),setupPlayers:Array.from({length:6},(_,i)=>({id:'p'+i,name:'P'+i,avatarId:'a'+i,present:true})),setupCount:6,defaultSetupPlayers:()=>Array.from({length:10},(_,i)=>({id:'p'+i,name:'P'+i,avatarId:'a'+i,present:i<6})),weaponsApi:{},imgTag:()=>'',escapeHtml:String,renderSetup(){},playSfx(){},document:{createElement(){return root},body:{appendChild(){}}},$(){return null},Math};
 vm.createContext(ctx);vm.runInContext(code,ctx);const run=s=>vm.runInContext(s,ctx);
 run('arenaLoadRoster();arenaNewTournament();arena.stage="ready"');
-assert.equal(run('ARENA_BEAST_POOL.length'),26);
+assert.equal(run('ARENA_BEAST_POOL.length'),32);
 assert.equal(run('ARENA_ODD_CREATURES.length'),17);
 run('arena.exchange=2;arenaBeginAnimalWave()');
 assert.equal(run('arena.animals.fighters.length'),3);
@@ -15,7 +15,7 @@ assert.equal(run('new Set(arena.animals.fighters.map(a=>a.species)).size'),3);
 run('arena.stage="ready";arena.exchange=6;arenaBeginAnimalWave()');
 assert.equal(run('arena.animals.fighters.length'),6);
 assert.equal(run('new Set(arena.animals.fighters.map(a=>a.species)).size'),6);
-run('arena.animals.fighters[0].species="elefante";arena.animals.fighters[0].name="Elefante"');
+run('arena.animals.fighters.forEach(f=>{f.shield=0;f.maxShield=0});arena.animals.fighters[0].species="elefante";arena.animals.fighters[0].name="Elefante"');
 assert.equal(run('arenaUpgradeBeast(arena.animals.fighters[0], ARENA_BEAST_UPGRADES[0])'),true);
 assert.equal(run('arena.animals.fighters[0].shield'),60);
 assert.ok(run('arena.animals.fighters[0].upgradeName').includes('ELEFANTE CORAZZATO'));
@@ -34,3 +34,9 @@ assert.equal(run('arena.splatter.eliminatedAnimals.length'),6);
 assert.equal(run('arenaAlivePlayers().length'),6);
 run('renderArena()');assert.ok(root.innerHTML.includes('6 ANIMALI'),'messaggio eliminazioni visibile');
 console.log('V49: creature, doppia ondata, upgrade scudo/attacco/HP, no duplicati, Splatter OK');
+// Mostri potenti: 200-400 HP, 150 di scudo, al massimo uno per ondata
+assert.equal(run('ARENA_MONSTERS.length'),6);
+assert.ok(run('ARENA_MONSTERS.every(m=>m.maxHp>=200&&m.maxHp<=400&&m.shield===150)'));
+run('for(let i=0;i<200;i++){arena.animals={waves:0,fighters:[]};arena.stage="ready";arena.exchange=2;arenaBeginAnimalWave();if(arena.animals.fighters.filter(f=>ARENA_MONSTERS.some(m=>m.id===f.species)).length>1)throw new Error("piu di un mostro");}');
+run('arena.animals={waves:0,fighters:[{id:"x",species:"idra-tricefala",name:"Idra",animal:true,maxHp:400,hp:400,shield:150,maxShield:150}]};');
+console.log('V49b: mostri potenti OK');
