@@ -22,7 +22,7 @@ run('arena.exchange=9');
 assert.equal(run('arenaBeginTsunami()'),true);
 assert.equal(run('arena.stage'),'tsunami');
 assert.deepEqual(sfx,['storm-coming']);
-run('renderArena()');assert.match(root.innerHTML,/TSUNAMI/);assert.match(root.innerHTML,/1–4: sei morto/);
+run('renderArena()');assert.match(root.innerHTML,/TSUNAMI/);assert.match(root.innerHTML,/4 O MENO: SEI MORTO/);
 
 // 2) Nessun KO prima dell'ultimo tiro; 1-4 morto (anche con scudo), 5-6 salvo.
 run('arena.players.forEach(p=>{p.shield=200})');
@@ -67,14 +67,18 @@ run('arenaTsunamiInput(1);arenaTsunamiInput(2);arenaTsunamiInput(3);arenaTsunami
 run('arenaFinishTsunami()');
 assert.equal(run('arena.stage'),'animal-winner');
 
-// 5) Il compagno muore col padrone, resta se il padrone si salva.
+// 5) Con un compagno vivo, con 1-4 muore la creatura al posto del padrone; con 5-6 resta.
 fresh();
 run('arena.players[0].pet={species:"gatto-fulminante",name:"Gatto Fulminante",icon:"x",hp:60,maxHp:60,bought:true,attackBonus:2}');
 run('arena.players[1].pet={species:"gatto-fulminante",name:"Gatto Fulminante",icon:"x",hp:60,maxHp:60,bought:true,attackBonus:2}');
 run('arenaBeginTsunami()');
-run('arenaTsunamiInput(6);arenaTsunamiInput(1);arenaTsunamiInput(6);arenaTsunamiInput(6)');
-assert.equal(run('arena.players[0].pet.hp'),60);
-assert.equal(run('arena.players[1].pet'),null);
+run('renderArena()');assert.match(root.innerHTML,/4 O MENO: SEI MORTO/);assert.match(root.innerHTML,/morirà al posto tuo/);
+run('arenaTsunamiInput(6);arenaTsunamiInput(1);arenaTsunamiInput(1);arenaTsunamiInput(6)');
+assert.equal(run('arena.players[0].pet.hp'),60,'5-6: il compagno resta');
+assert.equal(run('arena.players[1].hp'),100,'il padrone si salva');
+assert.equal(run('arena.players[1].pet'),null,'la creatura muore al posto suo');
+assert.equal(run('arena.players[2].hp'),0,'senza compagno muore il giocatore');
+run('renderArena()');assert.match(root.innerHTML,/muore al posto suo/);
 
 // 6) Tutti travolti e nessun animale: vince lo tsunami, nessun premio, vittorie contate.
 saved.delete('fortress-army-arena-tsunami-wins-v1');fresh();run('arenaBeginTsunami()');

@@ -2538,3 +2538,5 @@ body.fa-game-active .fa-header { display:none; }
 .fa-arena-shop-grid .fa-arena-shop-item small{opacity:.83;font-size:.72rem}
 .fa-arena-shop-grid .fa-arena-companion-thumb{width:48px;height:48px;object-fit:cover;border-radius:8px}
 @media(max-width:520px){.fa-arena-shop-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.fa-arena-shop-grid .fa-arena-shop-item{min-height:0}}
+
+.fa-arena-impact{font-size:1.6rem;font-weight:900;text-align:center;margin:10px 0;color:#ff6b5e;letter-spacing:.04em}

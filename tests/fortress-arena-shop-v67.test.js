@@ -96,7 +96,10 @@ run('arena.shopBuyer=arena.players[1].id;renderArena()');
 assert.ok(html().includes(`data-player="${run('arena.players[1].id')}" data-item="hp-boost"`));
 assert.ok(!html().includes(`data-player="${run('arena.players[0].id')}" data-item="hp-boost"`),'solo l\'acquirente scelto');
 assert.ok(!html().includes('data-arena="buy-companion"'),'compagni in un\'altra scheda');
-run('arena.shopOpen=false;arena.shopBuyer=arena.players[0].id;arenaBuyItem(arena.players[0].id,"dice")');
+run('arenaShopUi.open=false;arena.shopBuyer=arena.players[0].id;arenaBuyItem(arena.players[0].id,"dice")');
 assert.ok(/fa-arena-shop"\s+open/.test(html()),'dopo un acquisto il negozio resta aperto');
+run('arena.exchange+=1;renderArena()');
+assert.ok(!/fa-arena-shop"\s+open/.test(html()),'allo scontro dopo il negozio e\' di nuovo chiuso');
+assert.ok(!/shopOpen/.test(run('JSON.stringify(arena)')),'lo stato aperto/chiuso non si salva');
 
 console.log('V67: negozio arena (pozioni, scudo, dado) con saldo e prezzi OK');

@@ -5353,10 +5353,15 @@
       // Nessuno muore prima che TUTTI abbiano tirato.
       t.outcomes=t.rolls.map(({id,die})=>{
         const player=arenaPlayer(id);
-        const dead=die<ARENA_TSUNAMI_SAFE_FROM;
-        if (dead) { player.hp=0; player.shield=0; arenaEliminateSkill(player); }
-        const fallen=dead&&!player.animal?arenaLosePet(player):null;
-        return {id,die,dead,hp:player.hp,...(fallen?.bought?{companion:fallen.name}:{})};
+        const hit=die<ARENA_TSUNAMI_SAFE_FROM;
+        // Chi ha un compagno vivo: con 1-4 muore la creatura al posto suo.
+        if (hit && arenaHasPet(player)) {
+          const lost=arenaLosePet(player);
+          return {id,die,dead:false,hp:player.hp,sacrificed:lost.name};
+        }
+        if (hit) { player.hp=0; player.shield=0; arenaEliminateSkill(player); }
+        const fallen=hit&&!player.animal?arenaLosePet(player):null;
+        return {id,die,dead:hit,hp:player.hp,...(fallen?.bought?{companion:fallen.name}:{})};
       });
       t.count++;
       arena.stage="tsunami-result";
@@ -5854,8 +5859,8 @@
         if(op==="confirm-dice") { arenaConfirmDice(); return; }
         if(op==="pet-defend") { arenaChoosePetDefense(btn.dataset.choice==="pet"); return; }
         if(op==="steal-choice") { arenaChooseSteal(btn.dataset.choice==="steal"); return; }
-        if(op==="shop-buyer" && arena && arena.stage==="ready") { arena.shopBuyer=btn.dataset.player; arena.shopOpen=true; arenaStore(); renderArena(); return; }
-        if(op==="shop-tab" && arena && arena.stage==="ready") { arena.shopTab=btn.dataset.tab==="pets"?"pets":"items"; arena.shopOpen=true; arenaStore(); renderArena(); return; }
+        if(op==="shop-buyer" && arena && arena.stage==="ready") { arena.shopBuyer=btn.dataset.player; arenaShopKeepOpen(); arenaStore(); renderArena(); return; }
+        if(op==="shop-tab" && arena && arena.stage==="ready") { arena.shopTab=btn.dataset.tab==="pets"?"pets":"items"; arenaShopKeepOpen(); arenaStore(); renderArena(); return; }
         if(op==="buy") { arenaBuyItem(btn.dataset.player, btn.dataset.item); return; }
         if(op==="buy-companion") {
           const p=arena&&arenaPlayer(btn.dataset.player), spec=ARENA_COMPANIONS.find(c=>c.id===btn.dataset.item);
@@ -6031,12 +6036,17 @@
       p.maxShield=max+gain; p.shield=(p.shield||0)+gain; p.shieldBoost=true;
     } else if (item.id==="weapon-boost") p.weaponBoost=true;
     else if (item.id==="triple-dice") p.tripleDice=true;
-    arena.shopOpen=true;
+    arenaShopKeepOpen();
     playSfx("heal");
     arenaStore(); renderArena();
   }
   // Negozio compatto: si sceglie chi compra (una riga di pulsanti), poi due schede
   // (oggetti / compagni) con card piccole. Resta aperto dopo ogni acquisto.
+  // Aperto/chiuso: solo UI (mai salvato). Resta aperto negli acquisti dello stesso scontro, si richiude al successivo.
+  const arenaShopUi={open:false,key:""};
+  function arenaShopKey() {return arena?`${arena.tournament}:${arena.exchange}`:"";}
+  function arenaShopIsOpen() {return arenaShopUi.open && arenaShopUi.key===arenaShopKey();}
+  function arenaShopKeepOpen() {arenaShopUi.open=true;arenaShopUi.key=arenaShopKey();}
   function arenaShopBuyer() {
     const alive=arenaAlivePlayers().filter(p=>!p.animal);
     return alive.find(p=>p.id===arena.shopBuyer)||alive[0]||null;
@@ -6055,7 +6065,7 @@
     const body=tab==="pets"
       ? arenaCompanionShopHtml(buyer)
       : group("now","⚡ Si usano subito")+group("tournament","🏆 Durano tutto il torneo");
-    return `<details class="fa-arena-damage-guide fa-arena-shop" ${arena.shopOpen?"open":""}><summary>🏪 NEGOZIO ARENA (si spendono solo qui)</summary>
+    return `<details class="fa-arena-damage-guide fa-arena-shop" ${arenaShopIsOpen()?"open":""}><summary>🏪 NEGOZIO ARENA (si spendono solo qui)</summary>
       <div class="fa-arena-chips" role="group" aria-label="Chi compra">${chips}</div>
       <p class="fa-arena-shop-wallet">💶 <strong>${arenaEscape(buyer.name)}</strong> ha ${arenaBalance(buyer)}€</p>
       <div class="fa-arena-chips" role="group" aria-label="Cosa comprare">${tabBtn("items","🧪 OGGETTI")}${tabBtn("pets","🐾 COMPAGNI")}</div>
@@ -6249,14 +6259,15 @@
         ${btn("zombie-next",arenaAlive().length<=1?"CONCLUDI TORNEO":"CONTINUA DEATHMATCH")}</div>`;
     } else if(arena.stage==="tsunami") {
       const rolls=arena.tsunami.rolls, alive=arenaAlive(), p=alive[rolls.length];
-      body=`<div class="fa-arena-splatter"><h2>🌊 TSUNAMI!</h2><p>Un'onda gigantesca travolge l'arena! Tutti i superstiti, animali compresi, tirano 1 dado fisico.</p>
+      body=`<div class="fa-arena-splatter"><h2>🌊 TSUNAMI!</h2><p>Un'onda gigantesca travolge l'arena! Tutti tirano 1 dado fisico, animali compresi.</p>
         <p><strong>${rolls.length+1} / ${alive.length} · ${arenaEscape(p?.name||'')}${p?.animal?' 🐾':''}</strong></p>
-        <p>5–6: salvo · 1–4: sei morto! Lo scudo non serve. Creature catturate e compagni non tirano: muoiono solo se muore il padrone.</p>
+        <p class="fa-arena-impact">4 O MENO: SEI MORTO!</p>
+        <p class="fa-arena-roll-hint">${arenaHasPet(p)?`🐾 ${arenaEscape(p.pet.name)} morirà al posto tuo.`:''}</p>
         <div class="fa-arena-dice">${[1,2,3,4,5,6].map(n=>btn("tsunami-die",String(n),`data-die="${n}"`)).join('')}</div>
         <p class="fa-arena-roll-hint">I KO saranno applicati dopo il tiro di tutti.</p></div>`;
     } else if(arena.stage==="tsunami-result") {
       body=`<div class="fa-arena-splatter"><h2>🌊 TSUNAMI · RISULTATI</h2>
-        <div class="fa-arena-splatter-results">${arena.tsunami.outcomes.map(o=>`<p><strong>${arenaEscape(arenaPlayer(o.id)?.name||'')}</strong> · D6: ${o.die} · ${o.dead?'🌊 TRAVOLTO!':'SALVO'}${o.companion?` · 🕯️ ${arenaEscape(o.companion)} muore con il padrone`:''}</p>`).join('')}</div>
+        <div class="fa-arena-splatter-results">${arena.tsunami.outcomes.map(o=>`<p><strong>${arenaEscape(arenaPlayer(o.id)?.name||'')}</strong> · D6: ${o.die} · ${o.dead?'🌊 TRAVOLTO!':o.sacrificed?`🐾 ${arenaEscape(o.sacrificed)} muore al posto suo!`:'SALVO'}${o.companion?` · 🕯️ ${arenaEscape(o.companion)} muore con il padrone`:''}</p>`).join('')}</div>
         ${arenaAlivePlayers().filter(arenaHasPet).length?`<p class="fa-arena-event" role="status">🐾 Le creature restano con il padrone: ${arenaAlivePlayers().filter(arenaHasPet).map(p=>`${arenaEscape(p.pet.name)} (${arenaEscape(p.name)})`).join(" · ")}</p>`:"" }
         ${arenaAlive().length===0?'<h3>🌊 NESSUN SOPRAVVISSUTO</h3>':''}
         ${btn("tsunami-next",arenaAlive().length<=1?"CONCLUDI TORNEO":"CONTINUA DEATHMATCH")}</div>`;
