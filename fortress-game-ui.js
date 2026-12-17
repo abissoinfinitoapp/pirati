@@ -5030,7 +5030,7 @@
     arenaStore();renderArena();
   }
   function arenaJoinPlayer(index){
-    if(!arena||!["ready","result","splatter-result","zombies-result"].includes(arena.stage))return;
+    if(!arena||!["ready","result","splatter-result","zombies-result","tsunami-result"].includes(arena.stage))return;
     arenaLoadRoster();const r=arenaRoster[index];
     if(!r||arena.players.length>=MAX_PLAYERS||arena.players.some(p=>p.id===r.id)||!r.name.trim()||!r.avatarId||arena.players.some(p=>p.avatarId===r.avatarId))return;
     if(!giftMachineApi?.drawArenaWeapon)return;
@@ -5209,14 +5209,16 @@
       arena.winner=null;
       // L'Orda di Zombie lascia in vita gli animali: se ne restano, vincono loro; altrimenti vincono gli zombie.
       const zombies=reason==="zombie" && beasts.length===0;
-      arena.stage=reason==="splatter"?"splatter-winner":zombies?"zombie-winner":"animal-winner";
-      const key=reason==="splatter"?ARENA_SPLATTER_WINS_KEY:zombies?ARENA_ZOMBIE_WINS_KEY:ARENA_ANIMAL_WINS_KEY;
+      const tsunami=reason==="tsunami" && beasts.length===0;
+      arena.stage=reason==="splatter"?"splatter-winner":zombies?"zombie-winner":tsunami?"tsunami-winner":"animal-winner";
+      const key=reason==="splatter"?ARENA_SPLATTER_WINS_KEY:zombies?ARENA_ZOMBIE_WINS_KEY:tsunami?ARENA_TSUNAMI_WINS_KEY:ARENA_ANIMAL_WINS_KEY;
       try { localStorage.setItem(key,String((Number(localStorage.getItem(key))||0)+1)); } catch (_) {}
     }
     arenaStore(); return true;
   }
   const ARENA_ANIMAL_WINS_KEY="fortress-army-arena-animal-wins-v1";
   const ARENA_ZOMBIE_WINS_KEY="fortress-army-arena-zombie-wins-v1";
+  const ARENA_TSUNAMI_WINS_KEY="fortress-army-arena-tsunami-wins-v1";
   function arenaShouldAnimalWave() {
     if (!arena || arena.stage!=="ready" || !arena.animals || arena.animals.waves>=2) return false;
     // Prima ondata al secondo scambio; seconda dopo altri quattro, se il torneo è ancora aperto.
@@ -5268,6 +5270,7 @@
       match:null, exchange:0, result:null, winner:null, log:[],
       splatter:{target:1+arenaRandom(3),count:0,rolls:[],outcomes:[],nextAt:5+arenaRandom(3)},
       zombies:{target:1+arenaRandom(2),count:0,rolls:[],outcomes:[],nextAt:4+arenaRandom(3)},
+      tsunami:{target:1,count:0,rolls:[],outcomes:[],nextAt:6+arenaRandom(3)},
       animals:{waves:0,fighters:[]},specialDropNext:2+arenaRandom(2) };
     arenaStore(); renderArena();
   }
@@ -5320,6 +5323,50 @@
   function arenaFinishZombies() {
     if (!arena || arena.stage!=="zombies-result") return;
     if (!arenaWinnerStage("zombie")) { arena.stage="ready"; arenaStore(); }
+    renderArena();
+  }
+  // Tsunami: ogni superstite tira 1 dado fisico. 5-6 salvo · 1-4 sei morto (nessuno scudo ti salva).
+  // Gli animali liberi non subiscono nulla; compagni e creature catturate muoiono col padrone.
+  // Arriva una sola volta per torneo, dopo il 6°-8° scontro. Il limite del dado si ritocca qui.
+  const ARENA_TSUNAMI_SAFE_FROM = 5;
+  function arenaShouldTsunami() {
+    if (!arena || arena.stage !== "ready" || arenaAlivePlayers().length < 1 || arenaAlive().length < 2) return false;
+    const t=arena.tsunami;
+    return !!t && t.count < t.target && arena.exchange >= (t.nextAt ?? 6);
+  }
+  function arenaBeginTsunami() {
+    if (!arenaShouldTsunami()) return false;
+    arena.tsunami.rolls=[];
+    arena.tsunami.outcomes=[];
+    arena.stage="tsunami";
+    arenaStore();
+    playSfx("storm-coming");
+    return true;
+  }
+  function arenaTsunamiInput(n) {
+    if (!arena || arena.stage !== "tsunami" || !Number.isInteger(n) || n < 1 || n > 6) return;
+    const alive=arenaAlivePlayers();
+    const t=arena.tsunami;
+    if (t.rolls.length >= alive.length) return;
+    t.rolls.push({id:alive[t.rolls.length].id,die:n});
+    if (t.rolls.length === alive.length) {
+      // Nessuno muore prima che TUTTI abbiano tirato.
+      t.outcomes=t.rolls.map(({id,die})=>{
+        const player=arenaPlayer(id);
+        const dead=die<ARENA_TSUNAMI_SAFE_FROM;
+        if (dead) { player.hp=0; player.shield=0; arenaEliminateSkill(player); }
+        const fallen=dead?arenaLosePet(player):null;
+        return {id,die,dead,hp:player.hp,...(fallen?.bought?{companion:fallen.name}:{})};
+      });
+      t.count++;
+      arena.stage="tsunami-result";
+      playSfx(arenaAlivePlayers().length===0?"ko":"storm-hit");
+    }
+    arenaStore(); renderArena();
+  }
+  function arenaFinishTsunami() {
+    if (!arena || arena.stage!=="tsunami-result") return;
+    if (!arenaWinnerStage("tsunami")) { arena.stage="ready"; arenaStore(); }
     renderArena();
   }
   // Splatter House: un tiro fisico per ogni superstite, danno applicato solo dopo tutti i tiri.
@@ -5793,7 +5840,7 @@
           arena.pendingMatch=null;arena.stage="attack";arenaStore();renderArena();return;
         }
         if(op==="fight" && arena.stage==="ready") {
-          if (!arenaBeginAnimalWave() && !arenaBeginSplatter() && !arenaBeginZombies()) arenaChoosePair();
+          if (!arenaBeginAnimalWave() && !arenaBeginSplatter() && !arenaBeginZombies() && !arenaBeginTsunami()) arenaChoosePair();
           renderArena(); return;
         }
         if(op==="animal-continue" && arena.stage==="animal-wave") { arena.stage="ready"; arenaStore(); renderArena(); return; }
@@ -5801,6 +5848,8 @@
         if(op==="splatter-next") { arenaFinishSplatter(); return; }
         if(op==="zombie-die") { arenaZombiesInput(Number(btn.dataset.die)); return; }
         if(op==="zombie-next") { arenaFinishZombies(); return; }
+        if(op==="tsunami-die") { arenaTsunamiInput(Number(btn.dataset.die)); return; }
+        if(op==="tsunami-next") { arenaFinishTsunami(); return; }
         if(op==="die") { arenaInputDie(Number(btn.dataset.die)); renderArena(); return; }
         if(op==="confirm-dice") { arenaConfirmDice(); return; }
         if(op==="pet-defend") { arenaChoosePetDefense(btn.dataset.choice==="pet"); return; }
@@ -5825,7 +5874,7 @@
         if(op==="undo" && (arena.stage==="attack" || arena.stage==="defense")) {
           const arr=arena.stage==="attack"?arena.match.attack:arena.match.defense; arr.pop(); arenaStore(); renderArena(); return; }
         if(op==="next" && (arena.stage==="result" || arena.stage==="steal-result")) { if(!arenaWinnerStage()){ arena.stage="ready";arenaStore(); } renderArena();return; }
-        if(op==="restart" && (arena.stage==="winner" || arena.stage==="splatter-winner" || arena.stage==="animal-winner" || arena.stage==="zombie-winner")) { arena=null; arenaRosterError=""; renderArena(); return; }
+        if(op==="restart" && (arena.stage==="winner" || arena.stage==="splatter-winner" || arena.stage==="animal-winner" || arena.stage==="zombie-winner" || arena.stage==="tsunami-winner")) { arena=null; arenaRosterError=""; renderArena(); return; }
       });
       root.addEventListener("change", (ev) => {
         const input=ev.target.closest("[data-arena-player]"); if (!input || arena) return;
@@ -6198,6 +6247,22 @@
         ${arenaAlivePlayers().filter(arenaHasPet).length?`<p class="fa-arena-event" role="status">🐾 Le creature restano con il padrone: ${arenaAlivePlayers().filter(arenaHasPet).map(p=>`${arenaEscape(p.pet.name)} (${arenaEscape(p.name)})`).join(" · ")}</p>`:"" }
         ${arenaAlivePlayers().length===0?'<h3>🧟 NESSUN GIOCATORE SOPRAVVISSUTO</h3>':''}
         ${btn("zombie-next",arenaAlive().length<=1?"CONCLUDI TORNEO":"CONTINUA DEATHMATCH")}</div>`;
+    } else if(arena.stage==="tsunami") {
+      const rolls=arena.tsunami.rolls, alive=arenaAlivePlayers(), p=alive[rolls.length];
+      body=`<div class="fa-arena-splatter"><h2>🌊 TSUNAMI!</h2><p>Un'onda gigantesca travolge l'arena! Tutti i superstiti tirano 1 dado fisico.</p>
+        <p><strong>${rolls.length+1} / ${alive.length} · ${arenaEscape(p?.name||'')}</strong></p>
+        <p>5–6: salvo · 1–4: sei morto! Lo scudo non serve. Gli animali non subiscono danno; creature catturate e compagni muoiono se muore il padrone.</p>
+        <div class="fa-arena-dice">${[1,2,3,4,5,6].map(n=>btn("tsunami-die",String(n),`data-die="${n}"`)).join('')}</div>
+        <p class="fa-arena-roll-hint">I KO saranno applicati dopo il tiro di tutti.</p></div>`;
+    } else if(arena.stage==="tsunami-result") {
+      body=`<div class="fa-arena-splatter"><h2>🌊 TSUNAMI · RISULTATI</h2>
+        <div class="fa-arena-splatter-results">${arena.tsunami.outcomes.map(o=>`<p><strong>${arenaEscape(arenaPlayer(o.id)?.name||'')}</strong> · D6: ${o.die} · ${o.dead?'🌊 TRAVOLTO!':'SALVO'}${o.companion?` · 🕯️ ${arenaEscape(o.companion)} muore con il padrone`:''}</p>`).join('')}</div>
+        ${arenaAliveAnimals().length?`<p class="fa-arena-event" role="status">🐾 Gli animali nuotano in salvo: nessun danno per ${arenaAliveAnimals().map(a=>arenaEscape(a.name)).join(' · ')}</p>`:""}
+        ${arenaAlivePlayers().filter(arenaHasPet).length?`<p class="fa-arena-event" role="status">🐾 Le creature restano con il padrone: ${arenaAlivePlayers().filter(arenaHasPet).map(p=>`${arenaEscape(p.pet.name)} (${arenaEscape(p.name)})`).join(" · ")}</p>`:"" }
+        ${arenaAlivePlayers().length===0?'<h3>🌊 NESSUN GIOCATORE SOPRAVVISSUTO</h3>':''}
+        ${btn("tsunami-next",arenaAlive().length<=1?"CONCLUDI TORNEO":"CONTINUA DEATHMATCH")}</div>`;
+    } else if(arena.stage==="tsunami-winner") {
+      body=`<div class="fa-arena-splatter"><h2>🌊 LO TSUNAMI VINCE!</h2><h3>NESSUN SOPRAVVISSUTO</h3><p>Nessun campione e nessun premio assegnato.</p>${arenaTicketsNote()}<p>Vittorie Tsunami: ${Number(localStorage.getItem(ARENA_TSUNAMI_WINS_KEY))||0}</p>${btn("restart","NUOVO DEATHMATCH")}</div>`;
     } else if(arena.stage==="zombie-winner") {
       body=`<div class="fa-arena-splatter"><h2>🧟 GLI ZOMBIE VINCONO!</h2><h3>NESSUN SOPRAVVISSUTO</h3><p>Nessun campione e nessun premio assegnato.</p>${arenaTicketsNote()}<p>Vittorie Orda di Zombie: ${Number(localStorage.getItem(ARENA_ZOMBIE_WINS_KEY))||0}</p>${btn("restart","NUOVO DEATHMATCH")}</div>`;
     } else if(arena.stage==="splatter-winner") {
@@ -6255,7 +6320,7 @@
           return btn("skill",`<strong>${arenaEscape(sk.name)}</strong><small>${arenaEscape(sk.description)}</small>`,`data-skill="${id}"`);
         }).join("")}</div>`}`;
     }
-    const canJoin=arena && ["ready","result","splatter-result","zombies-result"].includes(arena.stage) && arena.players.length<MAX_PLAYERS;
+    const canJoin=arena && ["ready","result","splatter-result","zombies-result","tsunami-result"].includes(arena.stage) && arena.players.length<MAX_PLAYERS;
     const waiting=canJoin?(arenaLoadRoster(),arenaRoster.map((p,i)=>({p,i})).filter(({p})=>!arena.players.some(a=>a.id===p.id)&&p.name.trim()&&p.avatarId&&!arena.players.some(a=>a.avatarId===p.avatarId))):[];
     const joinUi=waiting.length?`<details class="fa-arena-damage-guide"><summary>➕ AGGIUNGI GIOCATORE IN ARENA (${arena.players.length}/10)</summary><p>Ingresso tardivo: HP 100, Scudo 40, arma Comune. Disponibile tra gli scontri.</p><div class="fa-arena-choices">${waiting.map(({p,i})=>btn("join",arenaEscape(p.name),`data-index="${i}"`)).join("")}</div>${arenaRosterError?`<p role="alert">${arenaEscape(arenaRosterError)}</p>`:""}</details>`:"";
     // Il canvas Rive è ricreato al render; chiudere la vecchia istanza prima.
