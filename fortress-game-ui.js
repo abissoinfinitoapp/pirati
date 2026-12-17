@@ -5325,8 +5325,8 @@
     if (!arenaWinnerStage("zombie")) { arena.stage="ready"; arenaStore(); }
     renderArena();
   }
-  // Tsunami: ogni superstite tira 1 dado fisico. 5-6 salvo · 1-4 sei morto (nessuno scudo ti salva).
-  // Gli animali liberi non subiscono nulla; compagni e creature catturate muoiono col padrone.
+  // Tsunami: ogni superstite, giocatori E animali, tira 1 dado fisico. 5-6 salvo · 1-4 morto (nessuno scudo salva).
+  // Compagni e creature catturate non tirano: muoiono solo col padrone.
   // Arriva una sola volta per torneo, dopo il 6°-8° scontro. Il limite del dado si ritocca qui.
   const ARENA_TSUNAMI_SAFE_FROM = 5;
   function arenaShouldTsunami() {
@@ -5345,7 +5345,7 @@
   }
   function arenaTsunamiInput(n) {
     if (!arena || arena.stage !== "tsunami" || !Number.isInteger(n) || n < 1 || n > 6) return;
-    const alive=arenaAlivePlayers();
+    const alive=arenaAlive();
     const t=arena.tsunami;
     if (t.rolls.length >= alive.length) return;
     t.rolls.push({id:alive[t.rolls.length].id,die:n});
@@ -5355,12 +5355,12 @@
         const player=arenaPlayer(id);
         const dead=die<ARENA_TSUNAMI_SAFE_FROM;
         if (dead) { player.hp=0; player.shield=0; arenaEliminateSkill(player); }
-        const fallen=dead?arenaLosePet(player):null;
+        const fallen=dead&&!player.animal?arenaLosePet(player):null;
         return {id,die,dead,hp:player.hp,...(fallen?.bought?{companion:fallen.name}:{})};
       });
       t.count++;
       arena.stage="tsunami-result";
-      playSfx(arenaAlivePlayers().length===0?"ko":"storm-hit");
+      playSfx(arenaAlive().length===0?"ko":"storm-hit");
     }
     arenaStore(); renderArena();
   }
@@ -6248,18 +6248,17 @@
         ${arenaAlivePlayers().length===0?'<h3>🧟 NESSUN GIOCATORE SOPRAVVISSUTO</h3>':''}
         ${btn("zombie-next",arenaAlive().length<=1?"CONCLUDI TORNEO":"CONTINUA DEATHMATCH")}</div>`;
     } else if(arena.stage==="tsunami") {
-      const rolls=arena.tsunami.rolls, alive=arenaAlivePlayers(), p=alive[rolls.length];
-      body=`<div class="fa-arena-splatter"><h2>🌊 TSUNAMI!</h2><p>Un'onda gigantesca travolge l'arena! Tutti i superstiti tirano 1 dado fisico.</p>
-        <p><strong>${rolls.length+1} / ${alive.length} · ${arenaEscape(p?.name||'')}</strong></p>
-        <p>5–6: salvo · 1–4: sei morto! Lo scudo non serve. Gli animali non subiscono danno; creature catturate e compagni muoiono se muore il padrone.</p>
+      const rolls=arena.tsunami.rolls, alive=arenaAlive(), p=alive[rolls.length];
+      body=`<div class="fa-arena-splatter"><h2>🌊 TSUNAMI!</h2><p>Un'onda gigantesca travolge l'arena! Tutti i superstiti, animali compresi, tirano 1 dado fisico.</p>
+        <p><strong>${rolls.length+1} / ${alive.length} · ${arenaEscape(p?.name||'')}${p?.animal?' 🐾':''}</strong></p>
+        <p>5–6: salvo · 1–4: sei morto! Lo scudo non serve. Creature catturate e compagni non tirano: muoiono solo se muore il padrone.</p>
         <div class="fa-arena-dice">${[1,2,3,4,5,6].map(n=>btn("tsunami-die",String(n),`data-die="${n}"`)).join('')}</div>
         <p class="fa-arena-roll-hint">I KO saranno applicati dopo il tiro di tutti.</p></div>`;
     } else if(arena.stage==="tsunami-result") {
       body=`<div class="fa-arena-splatter"><h2>🌊 TSUNAMI · RISULTATI</h2>
         <div class="fa-arena-splatter-results">${arena.tsunami.outcomes.map(o=>`<p><strong>${arenaEscape(arenaPlayer(o.id)?.name||'')}</strong> · D6: ${o.die} · ${o.dead?'🌊 TRAVOLTO!':'SALVO'}${o.companion?` · 🕯️ ${arenaEscape(o.companion)} muore con il padrone`:''}</p>`).join('')}</div>
-        ${arenaAliveAnimals().length?`<p class="fa-arena-event" role="status">🐾 Gli animali nuotano in salvo: nessun danno per ${arenaAliveAnimals().map(a=>arenaEscape(a.name)).join(' · ')}</p>`:""}
         ${arenaAlivePlayers().filter(arenaHasPet).length?`<p class="fa-arena-event" role="status">🐾 Le creature restano con il padrone: ${arenaAlivePlayers().filter(arenaHasPet).map(p=>`${arenaEscape(p.pet.name)} (${arenaEscape(p.name)})`).join(" · ")}</p>`:"" }
-        ${arenaAlivePlayers().length===0?'<h3>🌊 NESSUN GIOCATORE SOPRAVVISSUTO</h3>':''}
+        ${arenaAlive().length===0?'<h3>🌊 NESSUN SOPRAVVISSUTO</h3>':''}
         ${btn("tsunami-next",arenaAlive().length<=1?"CONCLUDI TORNEO":"CONTINUA DEATHMATCH")}</div>`;
     } else if(arena.stage==="tsunami-winner") {
       body=`<div class="fa-arena-splatter"><h2>🌊 LO TSUNAMI VINCE!</h2><h3>NESSUN SOPRAVVISSUTO</h3><p>Nessun campione e nessun premio assegnato.</p>${arenaTicketsNote()}<p>Vittorie Tsunami: ${Number(localStorage.getItem(ARENA_TSUNAMI_WINS_KEY))||0}</p>${btn("restart","NUOVO DEATHMATCH")}</div>`;

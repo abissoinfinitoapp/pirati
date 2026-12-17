@@ -40,13 +40,30 @@ fresh();run('arenaBeginTsunami()');
 run('arenaTsunamiInput(0);arenaTsunamiInput(7);arenaTsunamiInput(2.5)');
 assert.equal(run('arena.tsunami.rolls.length'),0);
 
-// 4) Gli animali non subiscono danno; se i giocatori muoiono tutti vincono gli animali.
+// 4) Anche gli animali tirano e muoiono con 1-4; con 5-6 restano.
+fresh();
+run('arena.animals.fighters.push({id:"animal-1-puma",species:"puma",name:"Puma",icon:"x",animal:true,maxHp:70,hp:70,shield:0,attacks:0,defends:0,lastMatch:0},{id:"animal-1-lupo",species:"lupo",name:"Lupo",icon:"x",animal:true,maxHp:65,hp:65,shield:0,attacks:0,defends:0,lastMatch:0})');
+run('arenaBeginTsunami()');
+run('renderArena()');assert.match(root.innerHTML,/animali compresi/);
+run('arenaTsunamiInput(6);arenaTsunamiInput(6);arenaTsunamiInput(6);arenaTsunamiInput(6)');
+assert.equal(run('arena.stage'),'tsunami',"tirano anche i 2 animali");
+run('arenaTsunamiInput(2);arenaTsunamiInput(5)');
+assert.equal(run('arena.stage'),'tsunami-result');
+assert.equal(run('arena.animals.fighters.map(a=>a.hp).join()'),'0,65');
+assert.equal(run('arena.players.every(p=>p.hp===100)'),true);
+// Tutti morti (giocatori e animali): vince lo Tsunami.
 fresh();
 run('arena.animals.fighters.push({id:"animal-1-puma",species:"puma",name:"Puma",icon:"x",animal:true,maxHp:70,hp:70,shield:0,attacks:0,defends:0,lastMatch:0})');
 run('arenaBeginTsunami()');
-run('arenaTsunamiInput(1);arenaTsunamiInput(2);arenaTsunamiInput(3);arenaTsunamiInput(4)');
-assert.equal(run('arena.animals.fighters[0].hp'),70);
-run('renderArena()');assert.match(root.innerHTML,/animali nuotano in salvo/);
+run('arenaTsunamiInput(1);arenaTsunamiInput(2);arenaTsunamiInput(3);arenaTsunamiInput(4);arenaTsunamiInput(1)');
+assert.equal(run('arenaAlive().length'),0);
+run('arenaFinishTsunami()');
+assert.equal(run('arena.stage'),'tsunami-winner');
+// Muoiono i giocatori ma un animale si salva: vincono gli animali.
+fresh();
+run('arena.animals.fighters.push({id:"animal-1-puma",species:"puma",name:"Puma",icon:"x",animal:true,maxHp:70,hp:70,shield:0,attacks:0,defends:0,lastMatch:0})');
+run('arenaBeginTsunami()');
+run('arenaTsunamiInput(1);arenaTsunamiInput(2);arenaTsunamiInput(3);arenaTsunamiInput(4);arenaTsunamiInput(6)');
 run('arenaFinishTsunami()');
 assert.equal(run('arena.stage'),'animal-winner');
 
@@ -60,7 +77,7 @@ assert.equal(run('arena.players[0].pet.hp'),60);
 assert.equal(run('arena.players[1].pet'),null);
 
 // 6) Tutti travolti e nessun animale: vince lo tsunami, nessun premio, vittorie contate.
-fresh();run('arenaBeginTsunami()');
+saved.delete('fortress-army-arena-tsunami-wins-v1');fresh();run('arenaBeginTsunami()');
 run('arenaTsunamiInput(1);arenaTsunamiInput(1);arenaTsunamiInput(1);arenaTsunamiInput(1)');
 run('arenaFinishTsunami()');
 assert.equal(run('arena.stage'),'tsunami-winner');
@@ -83,4 +100,4 @@ assert.equal(run('arenaShouldTsunami()'),false,'una sola volta per torneo');
 fresh();run('delete arena.tsunami');
 assert.equal(run('arenaShouldTsunami()'),false);assert.equal(run('arenaBeginTsunami()'),false);
 
-console.log('V76: Tsunami: 5-6 salvo, 1-4 morto, animali illesi, compagni muoiono col padrone, vittorie OK');
+console.log('V76: Tsunami: 5-6 salvo, 1-4 morto, animali compresi, compagni muoiono col padrone, vittorie OK');
