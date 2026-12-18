@@ -5030,7 +5030,7 @@
     arenaStore();renderArena();
   }
   function arenaJoinPlayer(index){
-    if(!arena||!["ready","result","splatter-result","zombies-result","tsunami-result"].includes(arena.stage))return;
+    if(!arena||!["ready","result","splatter-result","zombies-result","tsunami-result","blessing-result"].includes(arena.stage))return;
     arenaLoadRoster();const r=arenaRoster[index];
     if(!r||arena.players.length>=MAX_PLAYERS||arena.players.some(p=>p.id===r.id)||!r.name.trim()||!r.avatarId||arena.players.some(p=>p.avatarId===r.avatarId))return;
     if(!giftMachineApi?.drawArenaWeapon)return;
@@ -5271,6 +5271,7 @@
       splatter:{target:1+arenaRandom(3),count:0,rolls:[],outcomes:[],nextAt:5+arenaRandom(3)},
       zombies:{target:1+arenaRandom(2),count:0,rolls:[],outcomes:[],nextAt:4+arenaRandom(3)},
       tsunami:{target:1,count:0,rolls:[],outcomes:[],nextAt:6+arenaRandom(3)},
+      blessing:{target:1,count:0,number:0,rolls:[],outcomes:[],nextAt:4+arenaRandom(4)},
       animals:{waves:0,fighters:[]},specialDropNext:2+arenaRandom(2) };
     arenaStore(); renderArena();
   }
@@ -5373,6 +5374,50 @@
     if (!arena || arena.stage!=="tsunami-result") return;
     if (!arenaWinnerStage("tsunami")) { arena.stage="ready"; arenaStore(); }
     renderArena();
+  }
+  // Benedizione: esce un numero casuale N (1-6); ogni giocatore vivo tira 1 dado fisico.
+  // Con N-1, N o N+1 (il 6 e l'1 sono vicini: sempre 3 numeri su 6) riceve HP e scudo di nuovo completi.
+  // Chi non lo prende non subisce nulla. Gli animali non partecipano. Una volta per torneo.
+  function arenaBlessingNumbers(n) {return [((n+4)%6)+1,n,(n%6)+1];}
+  function arenaShouldBlessing() {
+    if (!arena || arena.stage !== "ready" || arenaAlivePlayers().length < 1 || arenaAlive().length < 2) return false;
+    const b=arena.blessing;
+    return !!b && b.count < b.target && arena.exchange >= (b.nextAt ?? 4);
+  }
+  function arenaBeginBlessing() {
+    if (!arenaShouldBlessing()) return false;
+    const b=arena.blessing;
+    b.number=1+arenaRandom(6);
+    b.rolls=[];
+    b.outcomes=[];
+    arena.stage="blessing";
+    arenaStore();
+    playSfx("shield");
+    return true;
+  }
+  function arenaBlessingInput(n) {
+    if (!arena || arena.stage !== "blessing" || !Number.isInteger(n) || n < 1 || n > 6) return;
+    const alive=arenaAlivePlayers();
+    const b=arena.blessing;
+    if (b.rolls.length >= alive.length) return;
+    b.rolls.push({id:alive[b.rolls.length].id,die:n});
+    if (b.rolls.length === alive.length) {
+      const lucky=arenaBlessingNumbers(b.number);
+      b.outcomes=b.rolls.map(({id,die})=>{
+        const player=arenaPlayer(id);
+        const blessed=lucky.includes(die);
+        if (blessed) { player.hp=Math.max(player.hp,player.maxHp||100); player.shield=Math.max(player.shield||0,Number(player.maxShield)||40); }
+        return {id,die,blessed,hp:player.hp,shield:player.shield};
+      });
+      b.count++;
+      arena.stage="blessing-result";
+      playSfx(b.outcomes.some(o=>o.blessed)?"heal":"invalid");
+    }
+    arenaStore(); renderArena();
+  }
+  function arenaFinishBlessing() {
+    if (!arena || arena.stage!=="blessing-result") return;
+    arena.stage="ready"; arenaStore(); renderArena();
   }
   // Splatter House: un tiro fisico per ogni superstite, danno applicato solo dopo tutti i tiri.
   function arenaShouldSplatter() {
@@ -5845,7 +5890,7 @@
           arena.pendingMatch=null;arena.stage="attack";arenaStore();renderArena();return;
         }
         if(op==="fight" && arena.stage==="ready") {
-          if (!arenaBeginAnimalWave() && !arenaBeginSplatter() && !arenaBeginZombies() && !arenaBeginTsunami()) arenaChoosePair();
+          if (!arenaBeginAnimalWave() && !arenaBeginSplatter() && !arenaBeginZombies() && !arenaBeginTsunami() && !arenaBeginBlessing()) arenaChoosePair();
           renderArena(); return;
         }
         if(op==="animal-continue" && arena.stage==="animal-wave") { arena.stage="ready"; arenaStore(); renderArena(); return; }
@@ -5855,6 +5900,8 @@
         if(op==="zombie-next") { arenaFinishZombies(); return; }
         if(op==="tsunami-die") { arenaTsunamiInput(Number(btn.dataset.die)); return; }
         if(op==="tsunami-next") { arenaFinishTsunami(); return; }
+        if(op==="blessing-die") { arenaBlessingInput(Number(btn.dataset.die)); return; }
+        if(op==="blessing-next") { arenaFinishBlessing(); return; }
         if(op==="die") { arenaInputDie(Number(btn.dataset.die)); renderArena(); return; }
         if(op==="confirm-dice") { arenaConfirmDice(); return; }
         if(op==="pet-defend") { arenaChoosePetDefense(btn.dataset.choice==="pet"); return; }
@@ -5994,6 +6041,8 @@
     {id:"potion-large",group:"now",icon:"⚗️",name:"Pozione grande",price:18,desc:"+80 ❤️ subito (max HP)"},
     {id:"shield",group:"now",icon:"🛡️",name:"Scudo rinforzato",price:8,desc:"+30 🛡️ subito"},
     {id:"dice",group:"now",icon:"🎲",name:"Dado in più",price:15,desc:"+1 dado al prossimo attacco, poi si consuma"},
+    {id:"pet-potion-small",group:"pet",icon:"🐾",name:"Pozione compagno",price:10,desc:"+40 ❤️ al compagno"},
+    {id:"pet-potion-large",group:"pet",icon:"🐾",name:"Pozione grande compagno",price:18,desc:"+80 ❤️ al compagno"},
     // Potenziamenti che durano per tutto il torneo (si perdono col torneo, non si ricomprano due volte).
     {id:"hp-boost",group:"tournament",icon:"💖",name:"+50% HP",price:50,desc:"HP massimi e attuali +50%"},
     {id:"shield-boost",group:"tournament",icon:"🔰",name:"+50% scudo",price:50,desc:"Scudo massimo e attuale +50%"},
@@ -6009,6 +6058,12 @@
   function arenaShopBlock(p,item) {
     if (arenaBalance(p) < item.price) return "Soldi insufficienti";
     if (item.id.startsWith("potion") && p.hp >= (p.maxHp||100)) return "HP già al massimo";
+    if (item.group==="pet") {
+      // Solo i compagni comprati/vinti (pet.bought), mai le creature catturate in combattimento.
+      if (!p.pet?.bought) return "Nessun compagno";
+      if (p.pet.hp<=0) return "Compagno esausto";
+      if (p.pet.hp>=p.pet.maxHp) return "Compagno già in forma";
+    }
     if (item.id==="dice" && p.boost) return "Già pronto il dado in più";
     if (item.id==="hp-boost" && p.hpBoost) return "Già attivo";
     if (item.id==="shield-boost" && p.shieldBoost) return "Già attivo";
@@ -6026,6 +6081,8 @@
     if (typeof walletApi==="undefined" || !walletApi || !walletApi.spend(p.avatarId,item.price)) return;
     if (item.id==="potion-small") p.hp=Math.min(p.maxHp||100,p.hp+40);
     else if (item.id==="potion-large") p.hp=Math.min(p.maxHp||100,p.hp+80);
+    else if (item.id==="pet-potion-small") p.pet.hp=Math.min(p.pet.maxHp,p.pet.hp+40);
+    else if (item.id==="pet-potion-large") p.pet.hp=Math.min(p.pet.maxHp,p.pet.hp+80);
     else if (item.id==="shield") p.shield=(p.shield||0)+30;
     else if (item.id==="dice") p.boost=true;
     else if (item.id==="hp-boost") {
@@ -6072,7 +6129,7 @@
       ${body}</details>`;
   }
   function arenaCompanionShopHtml(p) {
-    if (p.pet?.bought) return `<p class="fa-arena-companion-owned">${p.pet.icon} Compagno: <strong>${arenaEscape(p.pet.name)}</strong> · ${p.pet.hp>0?`❤️ ${p.pet.hp}/${p.pet.maxHp}`:"esausto"}</p>`;
+    if (p.pet?.bought) return `<p class="fa-arena-companion-owned">${p.pet.icon} Compagno: <strong>${arenaEscape(p.pet.name)}</strong> · ${p.pet.hp>0?`❤️ ${p.pet.hp}/${p.pet.maxHp}`:"esausto"}</p><div class="fa-arena-shop-grid">${ARENA_SHOP.filter(i=>i.group==="pet").map(i=>arenaShopItemHtml(p,i)).join("")}</div>`;
     const buttons=ARENA_COMPANIONS.map(c=>{
       const block=arenaCompanionBlock(p,c);
       const desc=`❤️ ${c.maxHp} · +${c.attackBonus} attacco${arenaHasPet(p)?` · prende il posto di ${p.pet.name}`:""}`;
@@ -6257,6 +6314,17 @@
         ${arenaAlivePlayers().filter(arenaHasPet).length?`<p class="fa-arena-event" role="status">🐾 Le creature restano con il padrone: ${arenaAlivePlayers().filter(arenaHasPet).map(p=>`${arenaEscape(p.pet.name)} (${arenaEscape(p.name)})`).join(" · ")}</p>`:"" }
         ${arenaAlivePlayers().length===0?'<h3>🧟 NESSUN GIOCATORE SOPRAVVISSUTO</h3>':''}
         ${btn("zombie-next",arenaAlive().length<=1?"CONCLUDI TORNEO":"CONTINUA DEATHMATCH")}</div>`;
+    } else if(arena.stage==="blessing") {
+      const b=arena.blessing, rolls=b.rolls, alive=arenaAlivePlayers(), p=alive[rolls.length], lucky=arenaBlessingNumbers(b.number);
+      body=`<div class="fa-arena-splatter"><h2>🙏 BENEDIZIONE!</h2><p>Esce il numero <strong>${b.number}</strong>. Tutti i superstiti tirano 1 dado fisico.</p>
+        <p><strong>${rolls.length+1} / ${alive.length} · ${arenaEscape(p?.name||'')}</strong></p>
+        <p class="fa-arena-impact fa-arena-impact-good">${lucky.join(" · ")} = VITA E SCUDO AL MASSIMO!</p>
+        <div class="fa-arena-dice">${[1,2,3,4,5,6].map(n=>btn("blessing-die",String(n),`data-die="${n}"`)).join('')}</div>
+        <p class="fa-arena-roll-hint">Chi non prende il numero non perde nulla.</p></div>`;
+    } else if(arena.stage==="blessing-result") {
+      body=`<div class="fa-arena-splatter"><h2>🙏 BENEDIZIONE · RISULTATI</h2>
+        <div class="fa-arena-splatter-results">${arena.blessing.outcomes.map(o=>`<p><strong>${arenaEscape(arenaPlayer(o.id)?.name||'')}</strong> · D6: ${o.die} · ${o.blessed?`✨ BENEDETTO! ❤️ ${o.hp} · 🛡️ ${o.shield}`:'niente'}</p>`).join('')}</div>
+        ${btn("blessing-next","CONTINUA DEATHMATCH")}</div>`;
     } else if(arena.stage==="tsunami") {
       const rolls=arena.tsunami.rolls, alive=arenaAlive(), p=alive[rolls.length];
       body=`<div class="fa-arena-splatter"><h2>🌊 TSUNAMI!</h2><p>Un'onda gigantesca travolge l'arena! Tutti tirano 1 dado fisico, animali compresi.</p>
@@ -6330,7 +6398,7 @@
           return btn("skill",`<strong>${arenaEscape(sk.name)}</strong><small>${arenaEscape(sk.description)}</small>`,`data-skill="${id}"`);
         }).join("")}</div>`}`;
     }
-    const canJoin=arena && ["ready","result","splatter-result","zombies-result","tsunami-result"].includes(arena.stage) && arena.players.length<MAX_PLAYERS;
+    const canJoin=arena && ["ready","result","splatter-result","zombies-result","tsunami-result","blessing-result"].includes(arena.stage) && arena.players.length<MAX_PLAYERS;
     const waiting=canJoin?(arenaLoadRoster(),arenaRoster.map((p,i)=>({p,i})).filter(({p})=>!arena.players.some(a=>a.id===p.id)&&p.name.trim()&&p.avatarId&&!arena.players.some(a=>a.avatarId===p.avatarId))):[];
     const joinUi=waiting.length?`<details class="fa-arena-damage-guide"><summary>➕ AGGIUNGI GIOCATORE IN ARENA (${arena.players.length}/10)</summary><p>Ingresso tardivo: HP 100, Scudo 40, arma Comune. Disponibile tra gli scontri.</p><div class="fa-arena-choices">${waiting.map(({p,i})=>btn("join",arenaEscape(p.name),`data-index="${i}"`)).join("")}</div>${arenaRosterError?`<p role="alert">${arenaEscape(arenaRosterError)}</p>`:""}</details>`:"";
     // Il canvas Rive è ricreato al render; chiudere la vecchia istanza prima.

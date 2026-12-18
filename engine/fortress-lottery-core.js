@@ -26,19 +26,19 @@
   "use strict";
 
   /* Premi in €: weight = probabilità in %, la somma deve fare 100.
-     Valore medio circa 11,5€ a biglietto (prima 4,7€: nei test con 10 giocatori non si
-     vinceva mai più di 5€). Taglie medie fino a 1000€ ultrararo (1 su 2000): niente limiti. */
+     Valore medio circa 19€ a biglietto (4,7€ all'inizio, poi 11,5€: ai bambini sembrava ancora poco).
+     Quasi 1 biglietto su 2 vale 10€ o più; 1000€ resta ultrararo (1 su 1000). */
   const PRIZES = Object.freeze([
-    Object.freeze({ amount: 1,    weight: 21.25, label: "Un pensierino" }),
-    Object.freeze({ amount: 2,    weight: 21,    label: "Piccola vincita" }),
-    Object.freeze({ amount: 5,    weight: 25,    label: "Bella vincita" }),
-    Object.freeze({ amount: 10,   weight: 15,    label: "Ottima vincita" }),
-    Object.freeze({ amount: 20,   weight: 8,     label: "Gran vincita" }),
-    Object.freeze({ amount: 50,   weight: 4,     label: "Super vincita" }),
-    Object.freeze({ amount: 100,  weight: 2,     label: "JACKPOT" }),
-    Object.freeze({ amount: 200,  weight: 0.5,   label: "MEGA JACKPOT" }),
-    Object.freeze({ amount: 500,  weight: 0.2,   label: "JACKPOT LEGGENDARIO" }),
-    Object.freeze({ amount: 1000, weight: 0.05,  label: "IL TESORO DEL RE PIRATA" }),
+    Object.freeze({ amount: 1,    weight: 12,   label: "Un pensierino" }),
+    Object.freeze({ amount: 2,    weight: 16,   label: "Piccola vincita" }),
+    Object.freeze({ amount: 5,    weight: 25.5, label: "Bella vincita" }),
+    Object.freeze({ amount: 10,   weight: 20,   label: "Ottima vincita" }),
+    Object.freeze({ amount: 20,   weight: 11,   label: "Gran vincita" }),
+    Object.freeze({ amount: 50,   weight: 6.5,  label: "Super vincita" }),
+    Object.freeze({ amount: 100,  weight: 4,    label: "JACKPOT" }),
+    Object.freeze({ amount: 200,  weight: 1.5,  label: "MEGA JACKPOT" }),
+    Object.freeze({ amount: 500,  weight: 0.4,  label: "JACKPOT LEGGENDARIO" }),
+    Object.freeze({ amount: 1000, weight: 0.1,  label: "IL TESORO DEL RE PIRATA" }),
     /* Un compagno a sorpresa (nessun €). Esce solo a chi può riceverlo: chi ne ha già uno
        non lo pesca (vedi options.companionIds), gli altri premi restano con gli stessi pesi relativi. */
     Object.freeze({ kind: "companion", amount: 0, weight: 3, label: "Un compagno!" })

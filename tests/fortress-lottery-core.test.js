@@ -7,10 +7,10 @@ const start = () => Object.assign(skins.defaultState(), { ticketsByCharacter: {}
 const COMPANIONS = { companionIds: ["gatto", "troll", "dragone"] };
 const money = lottery.PRIZES.filter((p) => p.kind !== "companion");
 
-test("la tabella premi vale 100% e il valore medio resta tra 10€ e 13€", () => {
+test("la tabella premi vale 100% e il valore medio resta tra 17€ e 21€", () => {
   const total = lottery.PRIZES.reduce((s, p) => s + p.weight, 0);
   assert.ok(Math.abs(total - 100) < 1e-9, "somma pesi " + total);
-  assert.ok(lottery.averagePrize() > 10 && lottery.averagePrize() < 13, "media " + lottery.averagePrize());
+  assert.ok(lottery.averagePrize() > 17 && lottery.averagePrize() < 21, "media " + lottery.averagePrize());
   assert.ok(money.every((p) => Number.isInteger(p.amount) && p.amount > 0));
   assert.equal(lottery.PRIZES.filter((p) => p.kind === "companion").length, 1);
 });
@@ -18,16 +18,25 @@ test("la tabella premi vale 100% e il valore medio resta tra 10€ e 13€", () 
 test("drawPrize rispetta i confini dei pesi (compagno possibile)", () => {
   const amount = (r) => { const p = lottery.drawPrize(() => r, COMPANIONS); return p.kind === "companion" ? "compagno" : p.amount; };
   assert.equal(amount(0), 1);
-  assert.equal(amount(0.2124), 1);
-  assert.equal(amount(0.2125), 2);
-  assert.equal(amount(0.4225), 5);
-  assert.equal(amount(0.6725), 10);
-  assert.equal(amount(0.8225), 20);
-  assert.equal(amount(0.9025), 50);
-  assert.equal(amount(0.9425), 100);
-  assert.equal(amount(0.9625), 200);
-  assert.equal(amount(0.9675), 500);
-  assert.equal(amount(0.9695), 1000);
+  assert.equal(amount(0.0001), 1);
+  assert.equal(amount(0.1199), 1);
+  assert.equal(amount(0.1201), 2);
+  assert.equal(amount(0.2799), 2);
+  assert.equal(amount(0.2801), 5);
+  assert.equal(amount(0.5349), 5);
+  assert.equal(amount(0.5351), 10);
+  assert.equal(amount(0.7349), 10);
+  assert.equal(amount(0.7351), 20);
+  assert.equal(amount(0.8449), 20);
+  assert.equal(amount(0.8451), 50);
+  assert.equal(amount(0.9099), 50);
+  assert.equal(amount(0.9101), 100);
+  assert.equal(amount(0.9499), 100);
+  assert.equal(amount(0.9501), 200);
+  assert.equal(amount(0.9649), 200);
+  assert.equal(amount(0.9651), 500);
+  assert.equal(amount(0.9689), 500);
+  assert.equal(amount(0.9691), 1000);
   assert.equal(amount(0.9699), 1000);
   assert.equal(amount(0.9701), "compagno");
   assert.equal(amount(0.99999), "compagno");
@@ -91,7 +100,7 @@ test("il campione guadagna un biglietto in più; chi non è tra i presenti non c
 
 test("playTicket consuma un solo biglietto e accredita il premio", () => {
   const s = lottery.addTickets(lottery.addTickets(start(), "duck", 3), "cat", 1);
-  const { state, prize } = lottery.playTicket(s, "duck", () => 0.4, "2026-12-10T10:00:00Z");
+  const { state, prize } = lottery.playTicket(s, "duck", () => 0.2, "2026-12-10T10:00:00Z");
   assert.equal(prize.amount, 2);
   assert.equal(lottery.getTickets(state, "duck"), 2);
   assert.equal(lottery.getTickets(state, "cat"), 1);

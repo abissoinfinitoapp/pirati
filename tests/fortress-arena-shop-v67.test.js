@@ -102,4 +102,17 @@ run('arena.exchange+=1;renderArena()');
 assert.ok(!/fa-arena-shop"\s+open/.test(html()),'allo scontro dopo il negozio e\' di nuovo chiuso');
 assert.ok(!/shopOpen/.test(run('JSON.stringify(arena)')),'lo stato aperto/chiuso non si salva');
 
+// 12) Pozioni per i compagni: solo quelli comprati/vinti (bought), non le creature catturate.
+bal.a0=100; setup('arena.players[0].pet={species:"gatto-fulminante",name:"Gatto",icon:"x",hp:20,maxHp:60,bought:true,attackBonus:2};arena.shopTab="pets";');
+assert.ok(html().includes('data-item="pet-potion-small"'));
+run('arenaBuyItem(arena.players[0].id,"pet-potion-small")');
+assert.equal(bal.a0,90);assert.equal(run('arena.players[0].pet.hp'),60);
+run('arenaBuyItem(arena.players[0].id,"pet-potion-large")');assert.equal(bal.a0,90,'compagno gia\' al massimo: nessuna spesa');
+bal.a0=100; setup('arena.players[0].pet={species:"puma",name:"Puma",icon:"x",hp:10,maxHp:70,bought:false};arena.shopTab="pets";');
+run('arenaBuyItem(arena.players[0].id,"pet-potion-small")');
+assert.equal(bal.a0,100,'creatura catturata: niente pozioni');assert.equal(run('arena.players[0].pet.hp'),10);
+bal.a0=100; setup('arena.players[0].pet={species:"gatto-fulminante",name:"Gatto",icon:"x",hp:0,maxHp:60,bought:true,attackBonus:2};');
+run('arenaBuyItem(arena.players[0].id,"pet-potion-small")');assert.equal(bal.a0,100,'compagno esausto non si cura');
+bal.a0=100; setup();run('arenaBuyItem(arena.players[0].id,"pet-potion-small")');assert.equal(bal.a0,100,'senza compagno niente');
+
 console.log('V67: negozio arena (pozioni, scudo, dado) con saldo e prezzi OK');
